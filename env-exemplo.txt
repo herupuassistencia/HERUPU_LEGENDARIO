@@ -15,7 +15,7 @@ MKT_SENHA=crie_uma_senha
 META_APP_ID=
 META_APP_SECRET=
 META_LOGIN_CONFIG_ID=
-# Ou, em vez do botão, tokens colados à mão:
+# Ou, em vez do botão, tokens colados à mão (só usados UMA vez: viram a conta 1 em dados/contas-meta.json):
 META_PAGE_ID=
 META_PAGE_TOKEN=
 META_IG_ID=

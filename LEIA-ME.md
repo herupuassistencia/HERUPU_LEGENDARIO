@@ -61,7 +61,20 @@ Painel em `https://ia.herupusistemas.com.br/marketing.html` (botão **Marketing*
 - **Por voz:** "Legendário, cria um post sobre técnicos de refrigeração para sexta às 18h" cria um **rascunho**
   (nunca publica sozinho; você confere, coloca a imagem e aprova no painel).
 
-Configuração no `.env`: `MKT_SENHA`, `META_PAGE_ID`, `META_PAGE_TOKEN`, `META_IG_ID` (veja `env-exemplo.txt`).
+Configuração no `.env`: `MKT_SENHA` e `META_APP_ID` (a Chave Secreta da Meta pode ser colada no painel). Veja `env-exemplo.txt`.
+
+### Várias contas de Instagram/Facebook (Ajustes → Contas)
+- Cada conta = uma Página do Facebook + o Instagram profissional ligado a ela. **+ Adicionar conta** abre o login da Meta,
+  lista todas as Páginas que você administra e você marca quais entram (com apelido). Por conta: testar, reconectar,
+  remover e definir como padrão. O painel avisa quando o acesso de uma conta está perto de vencer.
+- Tokens só no servidor, em `dados/contas-meta.json` (permissão 600, fora do Git). A conexão antiga vira a conta 1 (padrão).
+- **Piloto → Onde cada segmento publica:** contas por segmento e TikTok ligado/desligado por segmento. Conta marcada que
+  ainda não está conectada (ex.: @herupusistemas) cai na conta padrão e o piloto registra aviso.
+- **Novo/Editar post:** campo Contas (várias) e "Convidar colaborador (@)" (Collab pela API; se a Meta recusar, sai sem o convite e o motivo fica no card).
+- **Nada repetido:** na mesma conta nunca; entre contas, o mesmo texto não sai no mesmo dia (cada conta extra recebe um texto reescrito pela IA).
+- **Conta pessoal (@j_aecio_jr):** desligada do piloto por padrão, 1 post por dia, tom de fundador e sempre com Collab da conta da empresa do segmento.
+  O Facebook pessoal não publica pela API: use a Página "Aécio Junior" ligada ao @j_aecio_jr (conta profissional de Criador).
+- Máximo de 5 hashtags por post (as que passarem são cortadas).
 Os dados ficam em `dados/` (fora do Git). Faça backup dessa pasta junto com o `.env`.
 
 ### Estratégia viral (aba ✦ Estratégia)

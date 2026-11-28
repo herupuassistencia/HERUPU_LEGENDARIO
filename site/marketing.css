@@ -85,3 +85,8 @@
 .mkt-sugestao b { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; opacity: .75; margin-top: 6px; }
 .mkt-sugestao b:first-child { margin-top: 0; }
 .mkt-anexar .botao { display: flex; align-items: center; justify-content: center; min-height: 52px; }
+
+/* contas múltiplas e rotas do piloto */
+.mkt-rota { padding: 10px 0; border-top: 1px solid var(--borda); }
+.mkt-rota .mkt-redes { gap: 4px 16px; margin-top: 4px; }
+.mkt-escolha { margin: 10px 0; }

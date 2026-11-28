@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Marketing · HERUPU LEGENDÁRIO</title>
+<title>Marketing</title>
 <meta name="theme-color" content="#050507">
 <meta name="robots" content="noindex">
 <link rel="icon" href="icone.svg" type="image/svg+xml">
@@ -16,7 +16,7 @@
   <header class="topo">
     <div class="marca">
       <span class="marca-nome">AGENTE DE MARKETING</span>
-      <span class="marca-sub">HERUPU LEGENDÁRIO</span>
+      <span class="marca-sub">Redes sociais no automático</span>
     </div>
     <a class="estado" href="./">‹ Assistente</a>
   </header>
@@ -62,7 +62,7 @@
     <main class="mkt-vista" id="aba-piloto" hidden>
       <section class="painel">
         <h2 class="titulo-secao">PILOTO AUTOMÁTICO</h2>
-        <p class="nota">O LEGENDÁRIO cria sozinho os posts de hoje e de amanhã (roteiro, legenda, arte ou Reel com a voz do Antonio, usando os seus modelos de fundo) e publica nos horários abaixo. Roda no servidor, com a IA grátis: não usa o Claude.</p>
+        <p class="nota">O agente cria sozinho os posts de hoje e de amanhã (roteiro, legenda, arte ou Reel com a voz do Antonio, usando os seus modelos de fundo) e publica nos horários abaixo. Roda no servidor, com a IA grátis: não usa o Claude.</p>
         <p class="mkt-conexao" id="pilotoStatus"></p>
         <label class="linha-check"><input type="checkbox" id="pilotoLigado"> Ligar o piloto automático</label>
         <label for="pilotoAprovacao">Aprovação</label>
@@ -82,6 +82,20 @@
         <label>Segmentos do rodízio</label>
         <div class="mkt-redes" id="pilotoRodizio"></div>
         <p class="nota">Em "Rodízio", cada horário pega o próximo segmento da lista; no dia seguinte a lista continua de onde parou. Em "Arte + Reel", o Reel sai no horário (Instagram, Facebook e TikTok) e a arte 5 minutos depois (Instagram e Facebook).</p>
+        <h3 class="titulo-secao">ONDE CADA SEGMENTO PUBLICA</h3>
+        <p class="nota">Marque em quais contas do Instagram/Facebook cada segmento sai. Se marcar mais de uma, cada conta recebe um texto diferente (o mesmo texto nunca sai em duas contas no mesmo dia). Conta marcada que ainda não está conectada cai na conta padrão, com aviso. O TikTok é uma conta só: ligue ou desligue por segmento.</p>
+        <div id="pilotoRotas"></div>
+        <h3 class="titulo-secao">CONTA PESSOAL</h3>
+        <p class="nota" id="pilotoPessoalNota">Desligada por padrão. Quando ligada: no máximo 1 post por dia, tom de fundador em primeira pessoa ("eu criei", bastidor) e sempre com convite de Collab para a conta da empresa do segmento. Nunca vai para o TikTok.</p>
+        <div id="pilotoPessoal">
+          <label class="linha-check"><input type="checkbox" id="pessoalLigado"> Publicar na conta pessoal pelo piloto</label>
+          <div class="mkt-horario" style="display:grid;grid-template-columns:90px 1fr;gap:6px;margin:6px 0;align-items:center">
+            <input type="time" id="pessoalHora" value="20:00">
+            <select id="pessoalFormato"><option value="reels">Reel</option><option value="imagem">Arte</option><option value="carrossel">Carrossel</option></select>
+          </div>
+          <label>Segmentos da conta pessoal (um por dia, em rodízio)</label>
+          <div class="mkt-redes" id="pessoalSegmentos"></div>
+        </div>
         <button type="button" class="botao principal largo" id="btnSalvarPiloto">SALVAR PILOTO</button>
         <button type="button" class="botao largo" id="btnPilotoAgora">✦ CRIAR O PRÓXIMO POST AGORA</button>
         <h3 class="titulo-secao">PRÓXIMOS DO PILOTO</h3>
@@ -184,6 +198,12 @@
           <label class="linha-check"><input type="checkbox" id="redeTiktok"> TikTok</label>
         </div>
         <p class="nota">O TikTok só publica vídeo: anexe um vídeo, ou a imagem vira vídeo narrado (com o Leão HERUPU no fim) ao aprovar.</p>
+        <label>Contas (Instagram + Página do Facebook)</label>
+        <div class="mkt-redes" id="contasPost"></div>
+        <p class="nota">Com mais de uma conta, a IA escreve um texto diferente para cada uma ao aprovar/publicar. A conta pessoal aceita 1 post por dia.</p>
+        <label for="collab">Convidar colaborador (@)</label>
+        <input id="collab" type="text" placeholder="Ex.: @j_aecio_jr (até 3, separados por vírgula)" autocomplete="off" autocapitalize="none">
+        <p class="nota">Convite de Collab no Instagram (feed e Reels). Se a Meta recusar o convite, o post sai sem ele e o motivo aparece no card.</p>
 
         <label for="tema">Sobre o que é o post</label>
         <input id="tema" type="text" placeholder="Ex.: técnicos de refrigeração, seja o primeiro na sua cidade">
@@ -210,7 +230,7 @@
     <main class="mkt-vista" id="aba-comentarios" hidden>
       <section class="painel">
         <h2 class="titulo-secao">COMENTÁRIOS SEM RESPOSTA</h2>
-        <p class="nota">Instagram. A IA sugere a resposta pelo seu kit; você confere e envia.</p>
+        <p class="nota">Instagram, de todas as contas conectadas. A IA sugere a resposta pelo seu kit; você confere e envia.</p>
         <button type="button" class="botao largo" id="btnComentarios">ATUALIZAR</button>
       </section>
       <div id="listaComentarios"></div>
@@ -219,6 +239,8 @@
     <main class="mkt-vista" id="aba-relatorio" hidden>
       <section class="painel">
         <h2 class="titulo-secao">RELATÓRIO DO INSTAGRAM</h2>
+        <label for="relConta">Conta</label>
+        <select id="relConta"></select>
         <button type="button" class="botao largo" id="btnRelatorio">GERAR RELATÓRIO</button>
         <div id="resumoConta"></div>
       </section>
@@ -227,10 +249,39 @@
 
     <main class="mkt-vista" id="aba-ajustes" hidden>
       <section class="painel">
-        <h2 class="titulo-secao">CONEXÃO COM INSTAGRAM E FACEBOOK</h2>
+        <h2 class="titulo-secao">CONTAS DE INSTAGRAM E FACEBOOK</h2>
         <p class="nota" id="statusMeta">Verificando…</p>
-        <button type="button" class="botao principal largo" id="btnConectarMeta">CONECTAR INSTAGRAM / FACEBOOK</button>
-        <p class="nota">Abre o login da Meta. Marque a Página da empresa e o Instagram @herupuassistencia e confirme.</p>
+        <div id="listaContas"></div>
+        <div id="blocoEscolha" class="mkt-escolha" hidden>
+          <h3 class="titulo-secao">QUAIS CONTAS ADICIONAR?</h3>
+          <p class="nota">Estas são as Páginas que você administra. Só dá para adicionar as que têm Instagram profissional ligado.</p>
+          <div id="listaEscolha"></div>
+          <button type="button" class="botao principal largo" id="btnAdicionarMarcadas">ADICIONAR MARCADAS</button>
+          <button type="button" class="botao largo mkt-discreto" id="btnCancelarEscolha">CANCELAR</button>
+        </div>
+        <button type="button" class="botao principal largo" id="btnConectarMeta">+ ADICIONAR CONTA (LOGIN DA META)</button>
+        <p class="nota">Abre o login da Meta. Na tela da Meta, toque em <strong>Editar acesso</strong> (ou "Escolher o que você permite") e marque <strong>todas</strong> as Páginas e Instagrams que quer usar, inclusive os que já estavam conectados. Depois você escolhe aqui quais entram.</p>
+        <details class="avancado">
+          <summary>Antes de adicionar o @herupusistemas</summary>
+          <p class="nota">O @herupusistemas (antigo @yeso_shopp) ainda não está ligado a uma Página do Facebook, e a Meta só deixa publicar pela API em Instagram ligado a uma Página. Faça assim:</p>
+          <ol class="nota">
+            <li>No Instagram do @herupusistemas: Configurações → Tipo de conta → mude para <strong>conta profissional (Empresa)</strong>, se ainda não for.</li>
+            <li>No Facebook, crie a Página <strong>"HERUPU Sistemas"</strong> (facebook.com/pages/create).</li>
+            <li>Na Página: Configurações → Contas vinculadas → Instagram → <strong>Conectar conta</strong> e entre com o @herupusistemas.</li>
+            <li>Volte aqui e toque em <strong>+ Adicionar conta</strong>. Na Meta, em Editar acesso, marque a Página "HERUPU Sistemas".</li>
+          </ol>
+          <p class="nota">Enquanto isso, os segmentos que vão para o @herupusistemas saem na conta padrão e o piloto registra um aviso.</p>
+        </details>
+        <details class="avancado">
+          <summary>Antes de adicionar a conta pessoal (@j_aecio_jr)</summary>
+          <p class="nota">O Facebook <strong>pessoal</strong> não aceita publicação pela API. Para o Facebook, use a Página <strong>"Aécio Junior"</strong> (figura pública / criador de conteúdo).</p>
+          <ol class="nota">
+            <li>No Instagram @j_aecio_jr: Configurações → Tipo de conta → <strong>conta profissional (Criador)</strong>.</li>
+            <li>Ligue o @j_aecio_jr à Página "Aécio Junior" (na Página: Configurações → Contas vinculadas → Instagram).</li>
+            <li>Toque em <strong>+ Adicionar conta</strong> e marque a Página "Aécio Junior". Ela entra como "Aécio (pessoal)".</li>
+          </ol>
+          <p class="nota">A conta pessoal fica desligada do piloto. Ligue em Piloto → Conta pessoal, ou escolha no post.</p>
+        </details>
         <details class="avancado" id="blocoSegredo">
           <summary>Chave Secreta do app da Meta</summary>
           <p class="nota">Só precisa uma vez (ou se a conexão der "Error validating client secret"). No celular, abra
@@ -250,7 +301,7 @@
           <input id="linkPastaGoogle" type="url" placeholder="Link de outra pasta do Drive">
           <button type="button" class="botao largo" id="btnPastaGoogle">+ ADICIONAR PASTA</button>
           <button type="button" class="botao principal largo" id="btnSincronizarGoogle">SINCRONIZAR AGORA</button>
-          <label class="linha-check"><input type="checkbox" id="cfgSalvarDrive"> Salvar no Drive tudo que o agente criar (HERUPU LEGENDÁRIO / Posts gerados)</label>
+          <label class="linha-check"><input type="checkbox" id="cfgSalvarDrive"> Salvar no Drive tudo que o agente criar (pasta "Posts gerados")</label>
           <button type="button" class="botao largo mkt-discreto" id="btnDesconectarGoogle">DESCONECTAR GOOGLE</button>
         </div>
         <details class="avancado" id="blocoGoogle">

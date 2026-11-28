@@ -20,8 +20,12 @@
  *   https://ia.herupusistemas.com.br/mkt/meta/retorno
  * cadastrado como "URI de redirecionamento OAuth válido" no app da Meta.
  *
- * Os dados ficam em dados/marketing.json, a conexão da Meta em dados/meta.json e as imagens
- * em dados/midia/ (tudo fora do Git).
+ * VÁRIAS CONTAS: cada conta = Página do Facebook + Instagram profissional ligado a ela (contas-meta.js).
+ * Os tokens ficam só em dados/contas-meta.json (permissão 600). A conexão antiga (dados/meta.json ou
+ * META_* do .env) vira a conta 1, padrão, na primeira vez que o servidor sobe com esta versão.
+ * Cada post escolhe as contas; cada segmento do piloto tem as suas (Piloto → Onde cada segmento publica).
+ *
+ * Os dados ficam em dados/marketing.json e as imagens em dados/midia/ (tudo fora do Git).
  */
 "use strict";
 const fs = require("fs");
@@ -33,24 +37,12 @@ module.exports = function criarMarketing({ chamarCerebro, enviarJson, lerCorpo, 
   const DIR_DADOS = path.join(__dirname, "dados");
   const DIR_MIDIA = path.join(DIR_DADOS, "midia");
   const ARQ = path.join(DIR_DADOS, "marketing.json");
-  const ARQ_META = path.join(DIR_DADOS, "meta.json");
   fs.mkdirSync(DIR_MIDIA, { recursive: true });
   let estudio = null;
   const drive = require("./gdrive")({ DIR_DADOS, URL_PUBLICA: () => (process.env.MKT_URL_PUBLICA || "https://ia.herupusistemas.com.br").replace(/\/+$/, "") });
   const tiktok = require("./tiktok")({ DIR_DADOS, DIR_MIDIA, URL_PUBLICA: () => (process.env.MKT_URL_PUBLICA || "https://ia.herupusistemas.com.br").replace(/\/+$/, "") });
   try { estudio = require("./estudio")({ DIR_MIDIA, falarMp3 }); } catch (e) { console.log("[HERUPU] estúdio indisponível:", e.message); }
 
-  // conexão feita pelo botão do painel: preenche o que o .env deixou vazio
-  function aplicarConexaoMeta() {
-    let c = {};
-    try { c = JSON.parse(fs.readFileSync(ARQ_META, "utf8")); } catch { return null; }
-    const usar = { META_PAGE_ID: c.pageId, META_PAGE_TOKEN: c.pageToken, META_IG_ID: c.igId };
-    for (const [k, v] of Object.entries(usar)) if (v && !process.env["_ENV_" + k]) process.env[k] = v;
-    return c;
-  }
-  // guarda o que veio do .env, para a conexão do painel não sobrescrever valores colocados à mão
-  for (const k of ["META_PAGE_ID", "META_PAGE_TOKEN", "META_IG_ID"]) if (process.env[k]) process.env["_ENV_" + k] = "1";
-  let conexaoMeta = aplicarConexaoMeta();
   // chave secreta do app colada pelo painel (guardada só no servidor)
   const ARQ_APP = path.join(DIR_DADOS, "meta-app.json");
   try {
@@ -76,7 +68,10 @@ module.exports = function criarMarketing({ chamarCerebro, enviarJson, lerCorpo, 
   const V = () => env("META_GRAPH_VERSAO", env("META_GRAPH_VERSION", "v23.0"));
   if (!process.env.META_IG_ID && process.env.META_IG_USER_ID) process.env.META_IG_ID = process.env.META_IG_USER_ID;
   const URL_PUBLICA = () => env("MKT_URL_PUBLICA", "https://ia.herupusistemas.com.br").replace(/\/+$/, "");
-  const metaPronta = () => Boolean((env("META_PAGE_TOKEN") || env("META_IG_TOKEN")) && (env("META_IG_ID") || env("META_PAGE_ID")));
+  // várias contas da Meta (Página + Instagram). Tokens só no servidor: dados/contas-meta.json
+  const contas = require("./contas-meta")({ DIR_DADOS, V, env, URL_PUBLICA });
+  const metaPronta = () => contas.lista().some(contas.pronta);
+  const G = (conta, ...a) => contas.graph(conta, ...a);
   const IG = { ig: true };
 
   const CONTEXTO_PADRAO =
@@ -110,6 +105,24 @@ module.exports = function criarMarketing({ chamarCerebro, enviarJson, lerCorpo, 
   }
   const novoId = () => crypto.randomBytes(8).toString("hex");
   const acharPost = (id) => db.posts.find((p) => p.id === id);
+  // posts antigos (uma conta só): passam para a conta 1, sem perder o "já publicado" de cada rede
+  (function migrarPosts() {
+    const c1 = contas.padrao();
+    let mudou = false;
+    for (const p of db.posts) {
+      if (p.contas) continue;
+      p.contas = c1 ? [c1.id] : []; mudou = true;
+      if (!c1) continue;
+      for (const rede of ["instagram", "facebook"]) {
+        const r = p.resultados && p.resultados[rede];
+        if (!r) continue;
+        p.resultados[rede + ":" + c1.id] = Object.assign({ rede, contaId: c1.id, conta: "@" + c1.igUsuario, apelido: c1.apelido }, r);
+        delete p.resultados[rede];
+      }
+      if (p.resultados && p.resultados.aviso) { p.aviso = p.resultados.aviso.erro || p.aviso; delete p.resultados.aviso; }
+    }
+    if (mudou) salvar();
+  })();
 
   // ------------------------------------------------------------ segurança (senha + limite de tentativas)
   const tentativas = new Map(); // ip -> { n, ate }
@@ -134,38 +147,13 @@ module.exports = function criarMarketing({ chamarCerebro, enviarJson, lerCorpo, 
     return { ok: false, status: 401, erro: "Senha do marketing incorreta." };
   }
 
-  // ------------------------------------------------------------ Graph API (Meta)
-  async function graph(metodo, caminho, params = {}, opcoes = {}) {
-    // Instagram: usa o token próprio do Instagram se existir; token "IG..." (login do Instagram) fala com graph.instagram.com
-    const token = opcoes.ig ? (env("META_IG_TOKEN") || env("META_PAGE_TOKEN")) : env("META_PAGE_TOKEN");
-    if (!token) throw new Error(opcoes.ig ? "Falta o token do Instagram no .env." : "Falta META_PAGE_TOKEN no .env.");
-    const host = opcoes.ig && /^IG/.test(token) ? "graph.instagram.com" : "graph.facebook.com";
-    const url = new URL(`https://${host}/${V()}/${caminho}`);
-    const corpo = new URLSearchParams();
-    const alvo = metodo === "GET" ? url.searchParams : corpo;
-    for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null) alvo.append(k, typeof v === "object" ? JSON.stringify(v) : String(v));
-    alvo.append("access_token", token);
-    const r = await fetch(url, { method: metodo, body: metodo === "GET" ? undefined : corpo, signal: AbortSignal.timeout(60000) });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok || j.error) {
-      const e = j.error || {};
-      throw new Error(traduzirErroMeta(e) || `Meta respondeu ${r.status}`);
-    }
-    return j;
-  }
-  function traduzirErroMeta(e) {
-    const msg = String(e.error_user_msg || e.message || "");
-    if (e.code === 190) return "O token da Meta expirou ou é inválido. Gere um novo token da Página e atualize META_PAGE_TOKEN no .env.";
-    if (e.code === 10 || e.code === 200) return "A Meta negou a permissão (" + msg + "). Confira as permissões do app: instagram_content_publish, pages_manage_posts, instagram_manage_comments.";
-    if (e.code === 4 || e.code === 17 || e.code === 32 || e.code === 613) return "Limite de uso da Meta atingido. Tente de novo mais tarde.";
-    if (e.code === 9004 || /media/i.test(msg) && /download|fetch|uri/i.test(msg)) return "A Meta não conseguiu baixar a imagem. Confira se o endereço público (MKT_URL_PUBLICA) abre de fora.";
-    return msg.slice(0, 300);
-  }
+  // ------------------------------------------------------------ Graph API (Meta), sempre com o token de UMA conta
   const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
+  const arroba = (c) => c ? (c.igUsuario ? "@" + c.igUsuario : c.apelido) : "conta removida";
 
-  async function esperarContainer(id) {
+  async function esperarContainer(conta, id) {
     for (let i = 0; i < 30; i++) {
-      const j = await graph("GET", id, { fields: "status_code,status" }, IG);
+      const j = await G(conta, "GET", id, { fields: "status_code,status" }, IG);
       if (j.status_code === "FINISHED") return;
       if (j.status_code === "ERROR" || j.status_code === "EXPIRED") throw new Error("O Instagram recusou a mídia: " + (j.status || j.status_code));
       await dormir(3000);
@@ -173,49 +161,60 @@ module.exports = function criarMarketing({ chamarCerebro, enviarJson, lerCorpo, 
     throw new Error("O Instagram demorou demais para processar a mídia.");
   }
 
-  async function publicarInstagram(post) {
-    const ig = env("META_IG_ID");
-    if (!ig) throw new Error("Falta META_IG_ID no .env.");
+  // collaborators = convite de Collab (feed e Reels). Se a Meta recusar o convite, publica sem ele e guarda o motivo.
+  async function publicarInstagram(post, conta, legenda, collabs) {
+    const ig = conta.igId;
+    if (!ig) throw new Error("A conta " + conta.apelido + " não tem Instagram ligado.");
     const urls = post.midias.map((m) => URL_PUBLICA() + "/midia/" + m.arquivo).slice(0, 10);
+    let avisoCollab = "", usouCollab = false;
+    const criar = async (params, comCollab) => {
+      if (!comCollab || !collabs.length) return (await G(conta, "POST", `${ig}/media`, params, IG)).id;
+      try { const id = (await G(conta, "POST", `${ig}/media`, Object.assign({}, params, { collaborators: collabs }), IG)).id; usouCollab = true; return id; }
+      catch (e) {
+        const id = (await G(conta, "POST", `${ig}/media`, params, IG)).id; // sem o convite deu certo: o problema era o Collab
+        avisoCollab = "publicado sem o Collab (" + collabs.map((u) => "@" + u).join(", ") + "): " + e.message;
+        return id;
+      }
+    };
     let criacao;
     if (post.video) {
-      criacao = (await graph("POST", `${ig}/media`, { media_type: "REELS", video_url: URL_PUBLICA() + "/midia/" + post.video.arquivo, caption: post.legenda, share_to_feed: "true" }, IG)).id;
+      criacao = await criar({ media_type: "REELS", video_url: URL_PUBLICA() + "/midia/" + post.video.arquivo, caption: legenda, share_to_feed: "true" }, true);
       for (let i = 0; i < 40; i++) { // vídeo demora mais para processar
-        const st = await graph("GET", criacao, { fields: "status_code,status" }, IG);
+        const st = await G(conta, "GET", criacao, { fields: "status_code,status" }, IG);
         if (st.status_code === "FINISHED") break;
         if (st.status_code === "ERROR") throw new Error("O Instagram recusou o vídeo: " + (st.status || ""));
         await dormir(5000);
       }
     } else if (!urls.length) throw new Error("O Instagram exige pelo menos uma imagem.");
     else if (urls.length === 1) {
-      criacao = (await graph("POST", `${ig}/media`, { image_url: urls[0], caption: post.legenda }, IG)).id;
+      criacao = await criar({ image_url: urls[0], caption: legenda }, true);
     } else {
       const filhos = [];
-      for (const u of urls) filhos.push((await graph("POST", `${ig}/media`, { image_url: u, is_carousel_item: "true" }, IG)).id);
-      for (const f of filhos) await esperarContainer(f);
-      criacao = (await graph("POST", `${ig}/media`, { media_type: "CAROUSEL", children: filhos.join(","), caption: post.legenda }, IG)).id;
+      for (const u of urls) filhos.push(await criar({ image_url: u, is_carousel_item: "true" }, false));
+      for (const f of filhos) await esperarContainer(conta, f);
+      criacao = await criar({ media_type: "CAROUSEL", children: filhos.join(","), caption: legenda }, true);
     }
-    if (!post.video) await esperarContainer(criacao);
-    const pub = await graph("POST", `${ig}/media_publish`, { creation_id: criacao }, IG);
+    if (!post.video) await esperarContainer(conta, criacao);
+    const pub = await G(conta, "POST", `${ig}/media_publish`, { creation_id: criacao }, IG);
     let link = "";
-    try { link = (await graph("GET", pub.id, { fields: "permalink" }, IG)).permalink || ""; } catch { /* sem link */ }
-    return { id: pub.id, link };
+    try { link = (await G(conta, "GET", pub.id, { fields: "permalink" }, IG)).permalink || ""; } catch { /* sem link */ }
+    return { id: pub.id, link, avisoCollab, collab: usouCollab ? collabs : [] };
   }
 
-  async function publicarFacebook(post) {
-    const pg = env("META_PAGE_ID");
-    if (!pg) throw new Error("Falta META_PAGE_ID no .env.");
+  async function publicarFacebook(post, conta, legenda) {
+    const pg = conta.pageId;
+    if (!pg) throw new Error("A conta " + conta.apelido + " não tem Página do Facebook.");
     const urls = post.midias.map((m) => URL_PUBLICA() + "/midia/" + m.arquivo).slice(0, 10);
     let j;
-    if (post.video) j = await graph("POST", `${pg}/videos`, { file_url: URL_PUBLICA() + "/midia/" + post.video.arquivo, description: post.legenda });
-    else if (!urls.length) j = await graph("POST", `${pg}/feed`, { message: post.legenda });
-    else if (urls.length === 1) j = await graph("POST", `${pg}/photos`, { url: urls[0], message: post.legenda });
+    if (post.video) j = await G(conta, "POST", `${pg}/videos`, { file_url: URL_PUBLICA() + "/midia/" + post.video.arquivo, description: legenda });
+    else if (!urls.length) j = await G(conta, "POST", `${pg}/feed`, { message: legenda });
+    else if (urls.length === 1) j = await G(conta, "POST", `${pg}/photos`, { url: urls[0], message: legenda });
     else {
       const ids = [];
-      for (const u of urls) ids.push((await graph("POST", `${pg}/photos`, { url: u, published: "false" })).id);
-      const params = { message: post.legenda };
+      for (const u of urls) ids.push((await G(conta, "POST", `${pg}/photos`, { url: u, published: "false" })).id);
+      const params = { message: legenda };
       ids.forEach((id, i) => { params[`attached_media[${i}]`] = { media_fbid: id }; });
-      j = await graph("POST", `${pg}/feed`, params);
+      j = await G(conta, "POST", `${pg}/feed`, params);
     }
     const idPost = j.post_id || j.id;
     return { id: idPost, link: idPost ? "https://www.facebook.com/" + idPost : "" };
@@ -224,26 +223,55 @@ module.exports = function criarMarketing({ chamarCerebro, enviarJson, lerCorpo, 
   const PUBLICADORES = { instagram: publicarInstagram, facebook: publicarFacebook, tiktok: (p) => tiktok.publicar(p) };
   const redeMeta = (r) => r === "instagram" || r === "facebook";
 
+  // resultados por conta: chave "instagram:<conta>" e "facebook:<conta>"; o TikTok continua com uma conta só ("tiktok")
   async function publicar(post) {
-    if (post.redes.some(redeMeta) && !metaPronta() && !post.redes.includes("tiktok")) throw new Error("A conexão com a Meta ainda não foi configurada no .env (META_PAGE_TOKEN, META_PAGE_ID, META_IG_ID).");
-    post.status = "publicando"; post.resultados = post.resultados || {}; salvar();
+    post.status = "publicando"; post.resultados = post.resultados || {}; post.legendasUsadas = post.legendasUsadas || {}; salvar();
     let falhou = false;
+    const agora = () => new Date().toISOString();
+    if (post.redes.some(redeMeta)) await prepararLegendas(post).catch(() => {}); // erro de uma conta fica em post.erroLegendas
+    // checa repetição uma vez por conta, antes de qualquer rede (assim o IG publicado não trava o FB da mesma conta)
+    const bloqueio = {};
+    for (const cid of post.redes.some(redeMeta) ? post.contas || [] : []) {
+      if (post.redes.filter(redeMeta).every((r) => post.resultados[r + ":" + cid] && post.resultados[r + ":" + cid].ok)) continue;
+      const leg = legendaPara(post, cid);
+      bloqueio[cid] = !leg ? (post.erroLegendas && post.erroLegendas[cid]) || "sem texto para esta conta" : await repeticaoPara(post, cid, leg, "publicar").catch(() => "");
+    }
     for (const rede of post.redes) {
-      if (post.resultados[rede] && post.resultados[rede].ok) continue; // já foi: nunca publica repetido
-      try {
-        if (redeMeta(rede) && !metaPronta()) throw new Error("Meta não conectada (Ajustes → Conectar Instagram/Facebook).");
-        const r = await PUBLICADORES[rede](post);
-        post.resultados[rede] = { ok: true, id: r.id, link: r.link, em: new Date().toISOString() };
-        if (r.privado) post.resultados[rede].aviso = "saiu PRIVADO (app do TikTok ainda sem auditoria)";
-      } catch (e) {
-        falhou = true;
-        post.resultados[rede] = { ok: false, erro: e.message, em: new Date().toISOString() };
-        console.log(`[HERUPU] marketing: falha no ${rede}:`, e.message);
+      if (rede === "tiktok") {
+        if (post.resultados.tiktok && post.resultados.tiktok.ok) continue; // já foi: nunca publica repetido
+        try {
+          const r = await PUBLICADORES.tiktok(post);
+          post.resultados.tiktok = { ok: true, id: r.id, link: r.link, em: agora(), rede: "tiktok" };
+          if (r.privado) post.resultados.tiktok.aviso = "saiu PRIVADO (app do TikTok ainda sem auditoria)";
+        } catch (e) { falhou = true; post.resultados.tiktok = { ok: false, erro: e.message, em: agora(), rede: "tiktok" }; console.log("[HERUPU] marketing: falha no tiktok:", e.message); }
+        salvar(); continue;
       }
-      salvar();
+      if (!(post.contas || []).length) { falhou = true; post.resultados[rede] = { ok: false, erro: "Nenhuma conta da Meta escolhida (Ajustes → Contas).", em: agora(), rede }; continue; }
+      for (const cid of post.contas) {
+        const chave = rede + ":" + cid;
+        if (post.resultados[chave] && post.resultados[chave].ok) continue;
+        const conta = contas.achar(cid);
+        const base = { em: agora(), rede, contaId: cid, conta: arroba(conta), apelido: conta ? conta.apelido : "" };
+        try {
+          if (!conta) throw new Error("Essa conta foi removida do painel.");
+          if (!contas.pronta(conta)) throw new Error("A conta " + conta.apelido + " não está conectada (Ajustes → Contas → Reconectar).");
+          if (bloqueio[cid]) throw new Error(bloqueio[cid]);
+          const legenda = limitarHashtags(legendaPara(post, cid));
+          const r = rede === "instagram" ? await publicarInstagram(post, conta, legenda, collabsPara(post, conta)) : await publicarFacebook(post, conta, legenda);
+          post.resultados[chave] = Object.assign(base, { ok: true, id: r.id, link: r.link });
+          if (r.collab && r.collab.length) post.resultados[chave].collab = r.collab.map((u) => "@" + u);
+          if (r.avisoCollab) post.resultados[chave].aviso = r.avisoCollab;
+          post.legendasUsadas[cid] = legenda;
+        } catch (e) {
+          falhou = true;
+          post.resultados[chave] = Object.assign(base, { ok: false, erro: e.message });
+          console.log(`[HERUPU] marketing: falha no ${rede} ${base.conta}:`, e.message);
+        }
+        salvar();
+      }
     }
     post.status = falhou ? "erro" : "publicado";
-    post.atualizadoEm = new Date().toISOString();
+    post.atualizadoEm = agora();
     salvar();
     return post;
   }
@@ -257,8 +285,6 @@ module.exports = function criarMarketing({ chamarCerebro, enviarJson, lerCorpo, 
       const agora = Date.now();
       const vencidos = db.posts.filter((p) => p.status === "aprovado" && p.quando && Date.parse(p.quando) <= agora);
       for (const p of vencidos) {
-        const rep = await conferirRepetido(p).catch(() => "");
-        if (rep) { p.status = "erro"; p.resultados = Object.assign(p.resultados || {}, { aviso: { ok: false, erro: rep, em: new Date().toISOString() } }); salvar(); continue; }
         await publicar(p).catch((e) => console.log("[HERUPU] agenda:", e.message));
       }
       if (db.config.autoResponder && metaPronta() && (!db.ultimaRonda || agora - db.ultimaRonda > 10 * 60e3)) {
@@ -354,55 +380,58 @@ module.exports = function criarMarketing({ chamarCerebro, enviarJson, lerCorpo, 
     return { resposta: String(j.resposta || "").trim().slice(0, 600), tipo: String(j.tipo || "outro") };
   }
 
-  // ------------------------------------------------------------ comentários
-  let usuarioIG = null;
-  async function meuUsuarioIG() {
-    if (!usuarioIG) usuarioIG = (await graph("GET", env("META_IG_ID"), { fields: "username" }, IG)).username || "";
-    return usuarioIG;
-  }
+  // ------------------------------------------------------------ comentários (de todas as contas)
   async function comentariosPendentes() {
-    const ig = env("META_IG_ID");
-    if (!ig) throw new Error("Falta META_IG_ID no .env.");
-    const eu = await meuUsuarioIG();
-    const midias = (await graph("GET", `${ig}/media`, { fields: "id,caption,permalink,timestamp,comments_count", limit: 15 }, IG)).data || [];
+    const prontas = contas.lista().filter(contas.pronta).filter((c) => c.igId);
+    if (!prontas.length) throw new Error("Nenhuma conta do Instagram conectada (Ajustes → Contas).");
     const saida = [];
-    for (const m of midias.filter((x) => x.comments_count > 0)) {
-      const cs = (await graph("GET", `${m.id}/comments`, { fields: "id,text,username,timestamp,replies{username}", limit: 50 }, IG)).data || [];
-      for (const c of cs) {
-        if (c.username === eu || db.respondidos[c.id]) continue;
-        if ((c.replies && c.replies.data || []).some((r) => r.username === eu)) continue;
-        saida.push({ id: c.id, texto: c.text, usuario: c.username, quando: c.timestamp, post: (m.caption || "").slice(0, 120), link: m.permalink });
+    for (const conta of prontas) {
+      const eu = contas.usuarioLimpo(conta.igUsuario);
+      let midias = [];
+      try { midias = (await G(conta, "GET", `${conta.igId}/media`, { fields: "id,caption,permalink,timestamp,comments_count", limit: 15 }, IG)).data || []; }
+      catch (e) { console.log("[HERUPU] comentários", arroba(conta), e.message); continue; }
+      for (const m of midias.filter((x) => x.comments_count > 0)) {
+        const cs = (await G(conta, "GET", `${m.id}/comments`, { fields: "id,text,username,timestamp,replies{username}", limit: 50 }, IG)).data || [];
+        for (const c of cs) {
+          if (contas.usuarioLimpo(c.username) === eu || db.respondidos[c.id]) continue;
+          if ((c.replies && c.replies.data || []).some((r) => contas.usuarioLimpo(r.username) === eu)) continue;
+          saida.push({ id: c.id, texto: c.text, usuario: c.username, quando: c.timestamp, post: (m.caption || "").slice(0, 120), link: m.permalink,
+            contaId: conta.id, conta: arroba(conta), pessoal: conta.tipo === "pessoal" });
+        }
       }
     }
     return saida.sort((a, b) => Date.parse(b.quando) - Date.parse(a.quando));
   }
-  async function responderComentario(id, texto) {
-    await graph("POST", `${id}/replies`, { message: texto }, IG);
+  async function responderComentario(contaId, id, texto) {
+    const conta = contas.achar(contaId) || contas.padrao();
+    await G(conta, "POST", `${id}/replies`, { message: texto }, IG);
     db.respondidos[id] = new Date().toISOString();
     salvar();
   }
   async function responderSozinho() {
-    const lista = await comentariosPendentes();
+    // a conta pessoal nunca responde sozinha com o kit da empresa
+    const lista = (await comentariosPendentes()).filter((c) => !c.pessoal);
     for (const c of lista.slice(0, 10)) {
       const s = await sugerirResposta(c.texto, c.post);
       if (!s.resposta || s.tipo === "spam" || s.tipo === "reclamacao") continue; // reclamação fica para o dono
-      await responderComentario(c.id, s.resposta);
+      await responderComentario(c.contaId, c.id, s.resposta);
       await dormir(4000);
     }
   }
 
-  // ------------------------------------------------------------ relatório
-  async function relatorio() {
-    const ig = env("META_IG_ID");
-    if (!ig) throw new Error("Falta META_IG_ID no .env.");
-    const conta = await graph("GET", ig, { fields: "username,followers_count,media_count" }, IG);
-    const midias = (await graph("GET", `${ig}/media`, { fields: "id,caption,timestamp,like_count,comments_count,permalink,media_type", limit: 20 }, IG)).data || [];
+  // ------------------------------------------------------------ relatório (por conta; padrão = conta padrão)
+  async function relatorio(contaId) {
+    const conta = (contaId && contas.achar(contaId)) || contas.padrao();
+    if (!conta || !conta.igId) throw new Error("Nenhuma conta do Instagram conectada (Ajustes → Contas).");
+    const ig = conta.igId;
+    const dadosConta = await G(conta, "GET", ig, { fields: "username,followers_count,media_count" }, IG);
+    const midias = (await G(conta, "GET", `${ig}/media`, { fields: "id,caption,timestamp,like_count,comments_count,permalink,media_type", limit: 20 }, IG)).data || [];
     let erroMetricas = "";
     for (const m of midias) {
       m.alcance = null;
       for (const metricas of ["views,reach,saved,shares", "reach,saved,shares", "reach", "views"]) {
         try {
-          const ins = (await graph("GET", `${m.id}/insights`, { metric: metricas }, IG)).data || [];
+          const ins = (await G(conta, "GET", `${m.id}/insights`, { metric: metricas }, IG)).data || [];
           for (const i of ins) m[{ reach: "alcance", saved: "salvos", shares: "compartilhamentos", views: "visualizacoes" }[i.name] || i.name] = i.values && i.values[0] ? i.values[0].value : i.total_value && i.total_value.value;
           break;
         } catch (e) { erroMetricas = erroMetricas || e.message; }
@@ -410,7 +439,7 @@ module.exports = function criarMarketing({ chamarCerebro, enviarJson, lerCorpo, 
       m.caption = (m.caption || "").slice(0, 90);
     }
     const semAlcance = midias.length && midias.every((m) => m.alcance == null);
-    return { conta, midias, avisoMetricas: semAlcance ? "A Meta não liberou alcance/visualizações: " + erroMetricas : "" };
+    return { conta: dadosConta, contaId: conta.id, apelido: conta.apelido, midias, avisoMetricas: semAlcance ? "A Meta não liberou alcance/visualizações: " + erroMetricas : "" };
   }
 
   // ------------------------------------------------------------ estrategista viral
@@ -426,8 +455,8 @@ module.exports = function criarMarketing({ chamarCerebro, enviarJson, lerCorpo, 
     const l = Object.entries(db.links || {}).map(([c, x]) => `- ${x.nome} (/r/${c}): ${x.total || 0} cliques`);
     return l.length ? l.join("\n") : "(nenhum link rastreável criado ainda)";
   }
-  async function diagnostico() {
-    let rel = null; try { rel = await relatorio(); } catch { /* sem dados */ }
+  async function diagnostico(contaId) {
+    let rel = null; try { rel = await relatorio(contaId); } catch { /* sem dados */ }
     const sistema = "Você é um estrategista de crescimento orgânico em Instagram e TikTok, direto e honesto. " + ESTILO + "\n" + PRODUTOS + "\n" + PLAYBOOK +
       "\nAnalise os números reais abaixo, sem inventar dados. Responda só com JSON: " +
       "{\"resumo\": \"2 frases sinceras sobre a situação\", \"problemas\": [\"até 5 causas prováveis\"], \"acoes\": [\"5 ações concretas para os próximos 7 dias, em ordem de impacto\"], \"metas\": [\"3 metas medíveis para 30 dias\"]}";
@@ -444,7 +473,12 @@ module.exports = function criarMarketing({ chamarCerebro, enviarJson, lerCorpo, 
     misto: "crescimento geral da marca, priorizando a captação de técnicos",
   };
   const FOCOS_APP = ["tecnicos", "clientes", "misto"];
-  function sistemaRoteiro({ foco, n, formato }) {
+  // tom da conta pessoal do fundador
+  const TOM_PESSOAL = "ESTA É A CONTA PESSOAL DO FUNDADOR, Aécio (@j_aecio_jr). Escreva em PRIMEIRA PESSOA, com tom de fundador contando o bastidor " +
+    "(\"eu criei\", \"bastidor\", \"hoje eu\", \"o que aprendi\"), humano e verdadeiro, sem cara de anúncio. A empresa aparece como o que ele construiu; " +
+    "a chamada final convida para conhecer a conta da empresa (que entra como Collab no post).";
+  function sistemaRoteiro({ foco, n, formato, pessoal }) {
+    if (pessoal) return sistemaRoteiro({ foco, n, formato }) + "\n" + TOM_PESSOAL + " Gancho, falas do Reel e legenda também em primeira pessoa do fundador.";
     const alvo = FOCOS[foco] || FOCOS.tecnicos;
     const doApp = FOCOS_APP.includes(foco) || !FOCOS[foco];
     const link = Object.keys(db.links || {}).find((c) => db.links[c].foco === foco) || "";
@@ -488,6 +522,8 @@ module.exports = function criarMarketing({ chamarCerebro, enviarJson, lerCorpo, 
     if (!p.roteiro.length && p.cenas.length) p.roteiro = p.cenas.map((c) => `${c.tela} — fala: ${c.fala} (${c.visual})`);
     p.ideiaImagem = String(x.ideia_arte || "").slice(0, 500);
     p.origem = "plano"; p.foco = foco;
+    const rota = resolverRota(foco);
+    if (rota.contas.length) p.contas = rota.contas;
     return p;
   }
   async function planoDaSemana({ foco, quantidade, inicio }) {
@@ -606,7 +642,20 @@ module.exports = function criarMarketing({ chamarCerebro, enviarJson, lerCorpo, 
     const p = existente || { id: novoId(), criadoEm: new Date().toISOString(), status: "rascunho", resultados: {} };
     if (entrada.redes) p.redes = entrada.redes.filter((r) => PUBLICADORES[r]);
     if (!p.redes || !p.redes.length) p.redes = ["instagram"];
-    if (typeof entrada.legenda === "string") p.legenda = entrada.legenda.slice(0, 2200);
+    if (typeof entrada.legenda === "string") {
+      const nova = limitarHashtags(entrada.legenda.slice(0, 2200));
+      if (nova !== p.legenda) p.legendas = {}; // texto mudou: as versões das outras contas são refeitas
+      p.legenda = nova;
+    }
+    // contas da Meta (Página + Instagram) onde o post sai; padrão = conta padrão
+    if (Array.isArray(entrada.contas)) {
+      const novas = [...new Set(entrada.contas.map(String))].filter((id) => contas.achar(id)).slice(0, 10);
+      if (JSON.stringify(novas) !== JSON.stringify(p.contas || [])) p.legendas = {};
+      p.contas = novas;
+    }
+    if (!p.contas || !p.contas.length) p.contas = contas.padrao() ? [contas.padrao().id] : [];
+    if (entrada.collab !== undefined) p.collab = limparCollab(entrada.collab);
+    if (!p.collab) p.collab = [];
     if (typeof entrada.tema === "string") p.tema = entrada.tema.slice(0, 300);
     if (Array.isArray(entrada.midias)) p.midias = entrada.midias.filter((m) => m && /^[a-f0-9]{24}\.(jpg|png)$/.test(m.arquivo)).slice(0, 10)
       .map((m) => ({ arquivo: m.arquivo, url: "/midia/" + m.arquivo }));
@@ -625,8 +674,8 @@ module.exports = function criarMarketing({ chamarCerebro, enviarJson, lerCorpo, 
     p.atualizadoEm = new Date().toISOString();
     return p;
   }
-  // ------------------------------------------------------------ nunca repetir conteúdo
-  const normalizar = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+  // ------------------------------------------------------------ nunca repetir conteúdo (por conta e entre contas)
+  const normalizar = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
     .replace(/#\S+/g, " ").replace(/https?:\/\/\S+/g, " ").replace(/[^a-z0-9 ]/g, " ");
   const palavras = (t) => new Set(normalizar(t).split(/\s+/).filter((w) => w.length > 2));
   function parecido(a, b) {
@@ -635,31 +684,132 @@ module.exports = function criarMarketing({ chamarCerebro, enviarJson, lerCorpo, 
     let comum = 0; A.forEach((w) => { if (B.has(w)) comum++; });
     return comum / Math.min(A.size, B.size);
   }
-  let legendasIG = { em: 0, lista: [] };
-  async function legendasJaPublicadas() {
-    const daqui = db.posts.filter((p) => p.status === "publicado").map((p) => ({ texto: p.legenda, onde: "post publicado em " + new Date(p.atualizadoEm).toLocaleDateString("pt-BR") }));
-    if (env("META_IG_ID") && metaPronta() && Date.now() - legendasIG.em > 10 * 60e3) {
-      try {
-        const d = (await graph("GET", `${env("META_IG_ID")}/media`, { fields: "caption,timestamp", limit: 40 }, IG)).data || [];
-        legendasIG = { em: Date.now(), lista: d.map((m) => ({ texto: m.caption || "", onde: "Instagram em " + new Date(m.timestamp).toLocaleDateString("pt-BR") })) };
-      } catch { /* sem acesso agora: usa só o histórico local */ }
-    }
-    return daqui.concat(legendasIG.lista);
+  const diaBR = (ms) => new Date(Number(ms) - 3 * 3600e3).toISOString().slice(0, 10);
+  const dataBR = (ms) => new Date(ms).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+  // no máximo 5 hashtags por post (as que passarem saem do texto)
+  function limitarHashtags(texto, max = 5) {
+    let n = 0;
+    return String(texto || "").replace(/(^|\s)#[\p{L}\p{N}_]+/gu, (m) => (++n <= max ? m : "")).replace(/[ \t]+\n/g, "\n").replace(/[ \t]+$/, "");
   }
-  async function conferirRepetido(post) {
-    const ja = await legendasJaPublicadas();
-    for (const x of ja) {
-      if (parecido(post.legenda, x.texto) >= 0.7) return "Essa legenda é quase igual a um " + x.onde + ". Para não repetir conteúdo, mude o texto (ou gere outro com a IA).";
+  function limparCollab(v) {
+    return [...new Set([].concat(v || []).join(" ").split(/[\s,;]+/).map(contas.usuarioLimpo).filter((u) => /^[a-z0-9._]{1,30}$/.test(u)))].slice(0, 3);
+  }
+  // texto de cada conta: a 1ª conta usa a legenda; as outras recebem uma versão reescrita (o mesmo texto não sai em duas contas)
+  function legendaPara(p, cid) {
+    const ids = p.contas || [];
+    if (!ids.length || ids[0] === cid) return p.legenda || "";
+    return (p.legendas || {})[cid] || "";
+  }
+  async function gerarVariante(p, conta, outras) {
+    const pessoal = conta.tipo === "pessoal";
+    const sistema = "Você reescreve legendas de redes sociais. " + ESTILO + (pessoal ? " " + TOM_PESSOAL : "") +
+      ` Reescreva a legenda abaixo para publicar na conta @${conta.igUsuario} (${conta.apelido}). Mesma mensagem, mesma chamada para ação e mesmos links/contatos, ` +
+      "mas com OUTRO gancho, outra ordem e outras palavras: não pode parecer o mesmo texto. No máximo 5 hashtags, no fim. Responda só com JSON: {\"legenda\": \"...\"}";
+    for (let t = 0; t < 3; t++) {
+      const j = await iaJson(sistema, "Legenda original:\n" + p.legenda, 0.9 + t * 0.05).catch(() => ({}));
+      const txt = limitarHashtags(String(j.legenda || "").trim()).slice(0, 2200);
+      if (txt && outras.every((o) => parecido(o, txt) < 0.6)) return txt;
     }
-    const imgs = new Set(post.midias.map((m) => m.arquivo));
-    const mesmaImagem = db.posts.find((p) => p !== post && p.status === "publicado" && p.midias.length && p.midias.every((m) => imgs.has(m.arquivo)) && p.midias.length === post.midias.length);
-    if (mesmaImagem) return "Essas mesmas imagens já foram publicadas. Use uma arte nova.";
+    throw new Error("A IA não conseguiu escrever um texto diferente para " + arroba(conta) + " agora. Tente de novo em 1 minuto.");
+  }
+  async function prepararLegendas(p) {
+    p.legendas = p.legendas || {}; p.erroLegendas = {};
+    const ids = p.contas || [];
+    for (const cid of ids.slice(1)) {
+      if (p.legendas[cid]) continue;
+      const conta = contas.achar(cid);
+      if (!conta || !p.legenda) continue;
+      try { p.legendas[cid] = await gerarVariante(p, conta, ids.map((x) => legendaPara(p, x)).filter(Boolean)); }
+      catch (e) { p.erroLegendas[cid] = e.message; }
+    }
+    salvar();
+    const erros = Object.values(p.erroLegendas);
+    if (erros.length) throw new Error(erros[0]);
+  }
+  // histórico: o que já saiu em cada conta (local + legendas lidas do Instagram de cada conta)
+  const cacheIG = {}; // contaId -> { em, lista }
+  async function historico() {
+    const h = [];
+    for (const p of db.posts) for (const [k, r] of Object.entries(p.resultados || {})) {
+      const cid = k.split(":")[1];
+      if (!r || !r.ok || !cid) continue;
+      h.push({ postId: p.id, contaId: cid, texto: (p.legendasUsadas || {})[cid] || legendaPara(p, cid) || p.legenda, em: Date.parse(r.em) || Date.parse(p.atualizadoEm),
+        midias: (p.midias || []).map((m) => m.arquivo), onde: "post publicado em " + (r.conta || "outra conta") + " em " + dataBR(Date.parse(r.em) || Date.now()) });
+    }
+    for (const c of contas.lista().filter(contas.pronta).filter((x) => x.igId)) {
+      const cc = cacheIG[c.id];
+      if (!cc || Date.now() - cc.em > 10 * 60e3) {
+        try {
+          const d = (await G(c, "GET", `${c.igId}/media`, { fields: "id,caption,timestamp", limit: 40 }, IG)).data || [];
+          cacheIG[c.id] = { em: Date.now(), lista: d.map((m) => ({ mediaId: m.id, contaId: c.id, texto: m.caption || "", em: Date.parse(m.timestamp), onde: "post do Instagram " + arroba(c) + " em " + dataBR(Date.parse(m.timestamp)) })) };
+        } catch { if (!cc) cacheIG[c.id] = { em: Date.now() - 8 * 60e3, lista: [] }; } // sem acesso agora: usa só o histórico local
+      }
+      h.push(...cacheIG[c.id].lista);
+    }
+    return h.sort((a, b) => b.em - a.em);
+  }
+  async function legendasJaPublicadas() { return historico(); }
+  // modo "aprovar" também olha os posts já agendados; "publicar" olha só o que já saiu
+  async function repeticaoPara(p, cid, texto, modo) {
+    const conta = contas.achar(cid), nome = arroba(conta);
+    const dia = diaBR(modo === "aprovar" && p.quando ? Date.parse(p.quando) : Date.now());
+    const idsDoPost = new Set(Object.values(p.resultados || {}).map((r) => r && r.id).filter(Boolean));
+    for (const x of await historico()) {
+      if (x.postId === p.id || (x.mediaId && idsDoPost.has(x.mediaId))) continue;
+      const sim = parecido(texto, x.texto) >= 0.7;
+      if (sim && x.contaId === cid) return `${nome}: essa legenda é quase igual a um ${x.onde}. Para não repetir conteúdo, mude o texto (ou gere outro com a IA).`;
+      if (sim && diaBR(x.em) === dia) return `${nome}: o mesmo texto já saiu no mesmo dia (${x.onde}). Mude o texto ou publique em outro dia.`;
+    }
+    for (const c2 of p.contas || []) {
+      if (c2 === cid) continue;
+      const outro = legendaPara(p, c2);
+      if (outro && parecido(outro, texto) >= 0.7) return `${nome} e ${arroba(contas.achar(c2))} ficariam com o mesmo texto no mesmo dia. Gere a versão de cada conta de novo.`;
+    }
+    const imgs = new Set((p.midias || []).map((m) => m.arquivo));
+    if (imgs.size && db.posts.some((q) => q !== p && (q.midias || []).length === imgs.size && q.midias.every((m) => imgs.has(m.arquivo)) &&
+      Object.entries(q.resultados || {}).some(([k, r]) => r && r.ok && k.endsWith(":" + cid)))) return `${nome}: essas mesmas imagens já foram publicadas nessa conta. Use uma arte nova.`;
+    const outrosDoDia = db.posts.filter((q) => q !== p && (q.contas || []).includes(cid) && (
+      Object.entries(q.resultados || {}).some(([k, r]) => r && r.ok && k.endsWith(":" + cid) && diaBR(Date.parse(r.em)) === dia) ||
+      (modo === "aprovar" && q.status === "aprovado" && q.quando && diaBR(Date.parse(q.quando)) === dia)));
+    if (conta && conta.tipo === "pessoal" && outrosDoDia.length) return `${nome} é a conta pessoal: limite de 1 post por dia (já tem um em ${dia.split("-").reverse().join("/")}).`;
+    if (modo === "aprovar") for (const q of outrosDoDia.filter((x) => x.status === "aprovado")) {
+      if (parecido(legendaPara(q, cid), texto) >= 0.7) return `${nome}: já tem um post agendado quase igual nesse dia.`;
+    }
+    if (modo === "aprovar") for (const q of db.posts.filter((x) => x !== p && x.status === "aprovado" && x.quando && diaBR(Date.parse(x.quando)) === dia)) {
+      for (const c2 of (q.contas || []).filter((x) => x !== cid)) if (parecido(legendaPara(q, c2), texto) >= 0.7) return `${nome}: o mesmo texto já está agendado em ${arroba(contas.achar(c2))} nesse dia.`;
+    }
     return "";
+  }
+  async function repeticoes(p, modo) {
+    if (!p.redes.some(redeMeta)) {
+      // só TikTok: mantém a trava antiga de legenda repetida
+      for (const x of await historico()) if (x.postId !== p.id && parecido(p.legenda, x.texto) >= 0.7) return "Essa legenda é quase igual a um " + x.onde + ".";
+      return "";
+    }
+    for (const cid of p.contas || []) {
+      const leg = legendaPara(p, cid);
+      if (!leg) return (p.erroLegendas && p.erroLegendas[cid]) || `Falta o texto de ${arroba(contas.achar(cid))}.`;
+      const r = await repeticaoPara(p, cid, leg, modo);
+      if (r) return r;
+    }
+    return "";
+  }
+  // Collab: o que o post pedir + na conta pessoal, sempre a conta da empresa do segmento
+  function collabsPara(p, conta) {
+    let l = (p.collab || []).slice();
+    if (conta.tipo === "pessoal") {
+      const empresa = contas.achar(resolverRota(p.foco || "tecnicos").contas[0]);
+      if (empresa) l = [contas.usuarioLimpo(empresa.igUsuario)].concat(l);
+    }
+    const eu = contas.usuarioLimpo(conta.igUsuario);
+    return [...new Set(l)].filter((u) => u && u !== eu).slice(0, 3);
   }
 
   function problemasDoPost(p) {
     const lista = [];
     if (!p.legenda.trim()) lista.push("falta a legenda");
+    if (p.redes.some(redeMeta) && !(p.contas || []).length) lista.push("escolha pelo menos uma conta do Instagram/Facebook (conecte em Ajustes → Contas)");
+    if (p.redes.some(redeMeta) && (p.contas || []).some((id) => !contas.achar(id))) lista.push("uma das contas escolhidas foi removida: edite o post");
     if (p.redes.includes("instagram") && !p.midias.length && !p.video) lista.push("o Instagram exige imagem ou vídeo (toque em ✦ Gerar arte ou ✦ Gerar Reel)");
     if (p.redes.includes("instagram") && p.midias.some((m) => !/\.jpg$/.test(m.arquivo))) lista.push("o Instagram só aceita JPG");
     if (p.formato === "reels" && !p.video) lista.push("é um Reel: toque em ✦ Gerar Reel para o agente montar o vídeo com narração");
@@ -668,59 +818,17 @@ module.exports = function criarMarketing({ chamarCerebro, enviarJson, lerCorpo, 
     return lista;
   }
 
-  // ------------------------------------------------------------ conectar pela Meta (login)
-  const estadosOAuth = new Map(); // state -> validade
-  const urlRetorno = () => URL_PUBLICA() + "/mkt/meta/retorno";
-  function iniciarConexaoMeta() {
-    if (!env("META_APP_ID") || !env("META_APP_SECRET")) throw new Error("Faltam META_APP_ID e META_APP_SECRET no .env do servidor.");
-    const state = crypto.randomBytes(16).toString("hex");
-    estadosOAuth.set(state, Date.now() + 10 * 60e3);
-    const u = new URL(`https://www.facebook.com/${V()}/dialog/oauth`);
-    u.searchParams.set("client_id", env("META_APP_ID"));
-    u.searchParams.set("redirect_uri", urlRetorno());
-    u.searchParams.set("state", state);
-    if (env("META_LOGIN_CONFIG_ID")) u.searchParams.set("config_id", env("META_LOGIN_CONFIG_ID"));
-    else u.searchParams.set("scope", "pages_show_list,pages_read_engagement,pages_manage_posts,instagram_basic,instagram_content_publish,instagram_manage_comments,instagram_manage_insights,business_management");
-    return u.toString();
-  }
-  async function trocarCodigo(code) {
-    const base = `https://graph.facebook.com/${V()}`;
-    const pedir = async (url) => { const r = await fetch(url, { signal: AbortSignal.timeout(20000) }); const j = await r.json().catch(() => ({})); if (!r.ok || j.error) throw new Error(traduzirErroMeta(j.error || {}) || "Meta " + r.status); return j; };
-    const q = (o) => new URLSearchParams(o).toString();
-    const curto = await pedir(`${base}/oauth/access_token?` + q({ client_id: env("META_APP_ID"), client_secret: env("META_APP_SECRET"), redirect_uri: urlRetorno(), code }));
-    const longo = await pedir(`${base}/oauth/access_token?` + q({ grant_type: "fb_exchange_token", client_id: env("META_APP_ID"), client_secret: env("META_APP_SECRET"), fb_exchange_token: curto.access_token }));
-    // token de Página obtido de um token de usuário de longa duração não expira
-    const paginas = (await pedir(`${base}/me/accounts?` + q({ fields: "id,name,access_token,instagram_business_account{id,username}", limit: "50", access_token: longo.access_token }))).data || [];
-    if (!paginas.length) throw new Error("Nenhuma Página do Facebook foi liberada no login. Refaça e marque a Página da empresa.");
-    const pg = paginas.find((p) => p.instagram_business_account && /herupu/i.test(p.name)) || paginas.find((p) => p.instagram_business_account) || paginas[0];
-    const c = {
-      pageId: pg.id, pageNome: pg.name, pageToken: pg.access_token,
-      igId: pg.instagram_business_account ? pg.instagram_business_account.id : "",
-      igUsuario: pg.instagram_business_account ? pg.instagram_business_account.username : "",
-      conectadoEm: new Date().toISOString(),
-    };
-    fs.writeFileSync(ARQ_META, JSON.stringify(c, null, 1), { mode: 0o600 });
-    for (const k of ["META_PAGE_ID", "META_PAGE_TOKEN", "META_IG_ID"]) delete process.env["_ENV_" + k];
-    process.env.META_IG_TOKEN = ""; // a conexão do painel usa o token da Página também para o Instagram
-    conexaoMeta = aplicarConexaoMeta();
-    usuarioIG = null;
-    return c;
-  }
-  function paginaRetorno(res, ok, texto) {
-    const destino = "/marketing.html?meta=" + (ok ? "ok" : "erro") + "&msg=" + encodeURIComponent(texto);
+  // ------------------------------------------------------------ conectar pela Meta (login): várias Páginas, ver contas-meta.js
+  function paginaRetorno(res, ok, texto, extra) {
+    const destino = "/marketing.html?meta=" + (ok ? "ok" : "erro") + "&msg=" + encodeURIComponent(texto) + (extra || "");
     res.writeHead(302, { Location: destino, "Cache-Control": "no-store" });
     res.end();
   }
   async function retornoMeta(req, res) {
-    const u = new URL(req.url, "http://x");
-    const state = u.searchParams.get("state") || "";
-    const validade = estadosOAuth.get(state);
-    estadosOAuth.delete(state);
-    if (!validade || Date.now() > validade) return paginaRetorno(res, false, "O pedido de conexão expirou. Toque em Conectar de novo.");
-    if (u.searchParams.get("error")) return paginaRetorno(res, false, "A conexão foi cancelada na Meta.");
     try {
-      const c = await trocarCodigo(u.searchParams.get("code") || "");
-      return paginaRetorno(res, true, `Conectado: Página ${c.pageNome}` + (c.igUsuario ? ` e Instagram @${c.igUsuario}` : " (sem Instagram ligado a essa Página)"));
+      const r = await contas.receberRetorno(new URL(req.url, "http://x"));
+      if (r.tipo === "reconectado") return paginaRetorno(res, true, `Conta ${r.conta.apelido} reconectada (Página ${r.conta.pageNome}${r.conta.igUsuario ? ", Instagram @" + r.conta.igUsuario : ""}).`);
+      return paginaRetorno(res, true, "Login feito. Agora marque as contas que quer adicionar (Ajustes).", "&escolha=" + r.escolha);
     } catch (e) {
       console.log("[HERUPU] conexão Meta:", e.message);
       return paginaRetorno(res, false, e.message);
@@ -872,11 +980,41 @@ module.exports = function criarMarketing({ chamarCerebro, enviarJson, lerCorpo, 
     ],
     rodizio: ["tecnicos", "clientes", "solar", "seguranca", "programacao"],
   };
+  // onde cada segmento publica. "@usuario" = conta ainda não conectada (cai na padrão e registra aviso até ser conectada)
+  const SEGMENTOS_PILOTO = ["tecnicos", "clientes", "solar", "seguranca", "programacao"];
+  const ROTAS_PADRAO = {
+    solar: { contas: ["@herupuassistencia"], tiktok: true }, seguranca: { contas: ["@herupuassistencia"], tiktok: true },
+    tecnicos: { contas: ["@herupusistemas"], tiktok: true }, clientes: { contas: ["@herupusistemas"], tiktok: true }, programacao: { contas: ["@herupusistemas"], tiktok: true },
+  };
+  // conta pessoal do fundador: desligada por padrão, 1 post por dia, tom de fundador, sempre com Collab da empresa
+  const PESSOAL_PADRAO = { ligado: false, conta: "", hora: "20:00", formato: "reels", segmentos: SEGMENTOS_PILOTO.slice() };
   db.config.piloto = Object.assign({}, PILOTO_PADRAO, db.config.piloto || {});
+  db.config.piloto.rotas = Object.assign({}, ROTAS_PADRAO, db.config.piloto.rotas || {});
+  db.config.piloto.pessoal = Object.assign({}, PESSOAL_PADRAO, db.config.piloto.pessoal || {});
   // versão anterior (1 post por horário, foco fixo): passa para arte + Reel em rodízio dos segmentos
   if (!db.config.piloto.rodizio) Object.assign(db.config.piloto, { rodizio: PILOTO_PADRAO.rodizio, horarios: PILOTO_PADRAO.horarios });
   db.piloto = db.piloto || { tentativas: {}, log: [] };
   const cfgP = () => db.config.piloto;
+  function resolverRota(foco) {
+    const r = (cfgP().rotas || {})[foco] || ROTAS_PADRAO[foco] || { contas: [], tiktok: true };
+    const ids = [], faltando = [];
+    for (const ref of r.contas || []) {
+      const c = String(ref).startsWith("@") ? contas.porUsuario(ref) : contas.achar(ref);
+      if (c && c.tipo !== "pessoal" && contas.pronta(c)) { if (!ids.includes(c.id)) ids.push(c.id); }
+      else if (!(c && c.tipo === "pessoal")) faltando.push(String(ref).startsWith("@") ? ref : c ? arroba(c) : "uma conta removida");
+    }
+    let aviso = "";
+    const pd = contas.padrao();
+    if (!ids.length && pd && contas.pronta(pd)) {
+      ids.push(pd.id);
+      if (faltando.length) aviso = `${faltando.join(", ")} ainda não está conectada: vai na conta padrão ${arroba(pd)}.`;
+    } else if (faltando.length) aviso = `${faltando.join(", ")} não está conectada: vai só em ${ids.map((i) => arroba(contas.achar(i))).join(", ")}.`;
+    return { contas: ids, tiktok: r.tiktok !== false, aviso, pedidas: (r.contas || []).slice() };
+  }
+  function contaPessoal() {
+    const c = contas.achar(cfgP().pessoal.conta);
+    return c && c.tipo === "pessoal" ? c : contas.lista().find((x) => x.tipo === "pessoal") || null;
+  }
   const FORMATOS_PILOTO = ["ambos", "reels", "imagem", "carrossel"];
   function logPiloto(texto) {
     db.piloto.log.unshift({ em: new Date().toISOString(), texto: String(texto).slice(0, 300) });
@@ -913,6 +1051,23 @@ module.exports = function criarMarketing({ chamarCerebro, enviarJson, lerCorpo, 
         }
       });
     }
+    // conta pessoal: no máximo 1 por dia, só se estiver ligada
+    const ps = c.pessoal, cp = contaPessoal();
+    if (ps && ps.ligado && cp && contas.pronta(cp)) {
+      const segs = (ps.segmentos || []).filter((f) => FOCOS[f]);
+      for (const desloc of [0, 1]) {
+        const dia = new Date(Date.now() - 3 * 3600e3 + desloc * 864e5).toISOString().slice(0, 10);
+        const vaga = dia + " pessoal";
+        const quando = isoBrasilia(dia, ps.hora || "20:00");
+        if (!segs.length || Date.parse(quando) < Date.now() + 35 * 60e3) continue;
+        if (db.posts.some((p) => p.vaga === vaga)) continue;
+        if ((db.piloto.tentativas[vaga] || 0) >= 4) continue;
+        // já tem post seu na conta pessoal nesse dia: respeita o limite de 1 por dia
+        if (db.posts.some((p) => (p.contas || []).includes(cp.id) && p.status !== "rascunho" && diaBR(Date.parse(p.quando || p.atualizadoEm)) === dia)) continue;
+        const foco = segs[Math.floor(Date.parse(dia) / 864e5) % segs.length];
+        vagas.push({ vaga, quando, formato: ["reels", "imagem", "carrossel"].includes(ps.formato) ? ps.formato : "reels", foco, pessoal: cp.id, semTiktok: true });
+      }
+    }
     return vagas.sort((a, b) => Date.parse(a.quando) - Date.parse(b.quando));
   }
   async function criarPostDaVaga(v) {
@@ -920,15 +1075,26 @@ module.exports = function criarMarketing({ chamarCerebro, enviarJson, lerCorpo, 
     const ja = (await legendasJaPublicadas().catch(() => [])).slice(0, 25)
       .concat(db.posts.filter((p) => p.origem === "piloto" && p.status !== "publicado").map((p) => ({ texto: p.legenda })))
       .map((x) => "- " + String(x.texto).split("\n")[0].slice(0, 100)).join("\n");
-    const j = await iaJson(sistemaRoteiro({ foco: v.foco, n: 1, formato: v.formato }),
+    const j = await iaJson(sistemaRoteiro({ foco: v.foco, n: 1, formato: v.formato, pessoal: Boolean(v.pessoal) }),
       "Já publicados ou já na fila (NÃO repetir gancho nem assunto):\n" + (ja || "(nenhum)") + `\n\nCrie 1 post no formato ${v.formato}.`, 0.95);
     const x = [].concat(j.posts || [])[0];
     if (!x || !x.legenda) throw new Error("a IA não devolveu o post");
     x.formato = v.formato;
     const p = postDoItem(x, v.quando, v.foco);
     p.origem = "piloto"; p.vaga = v.vaga;
-    p.redes = cfgP().redes.filter((r) => PUBLICADORES[r] && !(v.semTiktok && r === "tiktok"));
+    const rota = resolverRota(v.foco);
+    // TikTok continua com uma conta só, ligado ou desligado por segmento; a conta pessoal nunca vai para o TikTok da empresa
+    p.redes = cfgP().redes.filter((r) => PUBLICADORES[r] && !(r === "tiktok" && (v.semTiktok || !rota.tiktok)));
     if (!p.redes.length) p.redes = ["instagram"];
+    const avisos = [];
+    if (v.pessoal) {
+      p.contas = [v.pessoal]; p.pessoal = true;
+      const empresa = contas.achar(rota.contas[0]);
+      p.collab = empresa ? [contas.usuarioLimpo(empresa.igUsuario)] : [];
+    } else {
+      p.contas = rota.contas;
+      if (rota.aviso) { avisos.push(rota.aviso); logPiloto(`${v.vaga}: aviso de conta — ${rota.aviso}`); }
+    }
     if (!estudio) throw new Error("estúdio indisponível no servidor (ffmpeg)");
     // mídia: modelos do Aécio como fundo, texto e narração sempre novos
     if (v.formato === "reels") {
@@ -961,13 +1127,16 @@ module.exports = function criarMarketing({ chamarCerebro, enviarJson, lerCorpo, 
         await montarReel(p, { cenas, soTiktok: true });
       }
     }
+    p.legenda = limitarHashtags(p.legenda);
+    if (p.redes.some(redeMeta) && p.contas.length > 1) await prepararLegendas(p).catch(() => {});
     const prob = problemasDoPost(p).filter((t) => !/story/.test(t));
-    const rep = await conferirRepetido(p).catch(() => "");
+    const rep = await repeticoes(p, "aprovar").catch(() => "");
     p.status = cfgP().aprovacao === "auto" && !prob.length && !rep ? "aprovado" : "rascunho";
-    if (prob.length || rep) p.aviso = "Piloto: " + (rep || prob.join(", "));
+    if (prob.length || rep) avisos.unshift(rep || prob.join(", "));
+    if (avisos.length) p.aviso = "Piloto: " + avisos.join(" · ");
     db.posts.push(p); salvar();
     salvarNoDrive(p).catch(() => {});
-    logPiloto(`${v.vaga}: ${v.formato} de ${v.foco} criado${p.status === "aprovado" ? " e agendado" : " (esperando sua aprovação)"} — "${String(p.gancho || p.tema).slice(0, 60)}"`);
+    logPiloto(`${v.vaga}: ${v.formato} de ${v.foco} em ${p.contas.map((i) => arroba(contas.achar(i))).join(" + ") || "sem conta Meta"} criado${p.status === "aprovado" ? " e agendado" : " (esperando sua aprovação)"} — "${String(p.gancho || p.tema).slice(0, 60)}"`);
     return p;
   }
   let pilotoOcupado = false;
@@ -989,8 +1158,12 @@ module.exports = function criarMarketing({ chamarCerebro, enviarJson, lerCorpo, 
   function estadoPiloto() {
     const fila = db.posts.filter((p) => p.origem === "piloto" && ["rascunho", "aprovado", "publicando"].includes(p.status))
       .sort((a, b) => Date.parse(a.quando) - Date.parse(b.quando)).slice(0, 8)
-      .map((p) => ({ id: p.id, quando: p.quando, formato: p.formato, foco: p.foco, status: p.status, gancho: p.gancho || p.tema, redes: p.redes, aviso: p.aviso || "" }));
-    return { config: cfgP(), fila, log: db.piloto.log.slice(0, 12), ocupado: pilotoOcupado, vagas: vagasAbertas().length };
+      .map((p) => ({ id: p.id, quando: p.quando, formato: p.formato, foco: p.foco, status: p.status, gancho: p.gancho || p.tema, redes: p.redes, aviso: p.aviso || "",
+        contas: (p.contas || []).map((i) => arroba(contas.achar(i))), pessoal: Boolean(p.pessoal) }));
+    const rotas = {};
+    for (const f of SEGMENTOS_PILOTO) { const r = resolverRota(f); rotas[f] = { contas: r.contas.map((i) => arroba(contas.achar(i))), aviso: r.aviso, tiktok: r.tiktok }; }
+    const cp = contaPessoal();
+    return { config: cfgP(), fila, log: db.piloto.log.slice(0, 12), ocupado: pilotoOcupado, vagas: vagasAbertas().length, rotas, contaPessoal: cp ? contas.publico(cp) : null };
   }
   // post feito à mão (com a mídia do Aécio) entra no próximo horário livre do piloto, no lugar do post que a IA criaria
   async function encaixarNoPiloto(p) {
@@ -1002,7 +1175,8 @@ module.exports = function criarMarketing({ chamarCerebro, enviarJson, lerCorpo, 
     if (p.redes.includes("tiktok")) await videoTiktokDasImagens(p);
     const prob = problemasDoPost(p);
     if (prob.length) { delete p.vaga; throw new Error("Antes de colocar no piloto: " + prob.join(", ") + "."); }
-    const rep = await conferirRepetido(p);
+    if (p.redes.some(redeMeta)) await prepararLegendas(p).catch(() => {});
+    const rep = await repeticoes(p, "aprovar");
     if (rep) { delete p.vaga; throw new Error(rep); }
     p.status = "aprovado"; p.aviso = ""; p.atualizadoEm = new Date().toISOString(); salvar();
     salvarNoDrive(p).catch(() => {});
@@ -1026,6 +1200,35 @@ module.exports = function criarMarketing({ chamarCerebro, enviarJson, lerCorpo, 
       if (!r.length) throw new Error("Marque pelo menos um segmento no rodízio.");
       atual.rodizio = r;
     }
+    if (c.rotas && typeof c.rotas === "object") {
+      const novas = {};
+      for (const f of SEGMENTOS_PILOTO) {
+        const x = c.rotas[f];
+        if (!x || typeof x !== "object") continue;
+        const refs = [...new Set([].concat(x.contas || []).map(String))].filter((v) => {
+          if (/^@[a-z0-9._]{1,30}$/.test(v)) return true;
+          const ct = contas.achar(v);
+          return ct && ct.tipo !== "pessoal"; // a conta pessoal tem regra própria (bloco Conta pessoal)
+        }).slice(0, 5);
+        if (!refs.length) throw new Error(`Escolha pelo menos uma conta para ${({ tecnicos: "Captar técnicos", clientes: "Captar clientes", solar: "Energia solar", seguranca: "Segurança eletrônica", programacao: "Programação de sistemas" })[f]}.`);
+        novas[f] = { contas: [...new Set(refs.map((v) => { const ct = contas.achar(v); return ct && ct.igUsuario ? "@" + contas.usuarioLimpo(ct.igUsuario) : v; }))], tiktok: x.tiktok !== false };
+      }
+      atual.rotas = Object.assign({}, atual.rotas, novas);
+    }
+    if (c.pessoal && typeof c.pessoal === "object") {
+      const ps = Object.assign({}, atual.pessoal);
+      if (typeof c.pessoal.ligado === "boolean") ps.ligado = c.pessoal.ligado;
+      if (typeof c.pessoal.conta === "string") ps.conta = c.pessoal.conta;
+      if (/^([01]\d|2[0-3]):[0-5]\d$/.test(c.pessoal.hora || "")) ps.hora = c.pessoal.hora;
+      if (["reels", "imagem", "carrossel"].includes(c.pessoal.formato)) ps.formato = c.pessoal.formato;
+      if (Array.isArray(c.pessoal.segmentos)) ps.segmentos = c.pessoal.segmentos.filter((f) => SEGMENTOS_PILOTO.includes(f));
+      if (ps.ligado) {
+        const cp = contas.achar(ps.conta);
+        if (!cp || cp.tipo !== "pessoal") { const outra = contas.lista().find((x) => x.tipo === "pessoal"); if (!outra) throw new Error("Para ligar a conta pessoal no piloto, adicione antes o @j_aecio_jr em Ajustes → Contas."); ps.conta = outra.id; }
+        if (!ps.segmentos.length) throw new Error("Marque pelo menos um segmento para a conta pessoal.");
+      }
+      atual.pessoal = ps;
+    }
     // horário trocado: libera as vagas que desistiram
     db.piloto.tentativas = {};
     salvar();
@@ -1040,8 +1243,7 @@ module.exports = function criarMarketing({ chamarCerebro, enviarJson, lerCorpo, 
 
     if (url === "/api/mkt/estado") {
       return enviarJson(res, 200, {
-        meta: metaPronta(), instagram: Boolean(env("META_IG_ID")), facebook: Boolean(env("META_PAGE_ID")),
-        conexao: conexaoMeta ? { pagina: conexaoMeta.pageNome, instagram: conexaoMeta.igUsuario, em: conexaoMeta.conectadoEm } : null,
+        meta: metaPronta(), contas: contas.lista().map(contas.publico),
         podeConectar: Boolean(env("META_APP_ID") && env("META_APP_SECRET")),
         temAppId: Boolean(env("META_APP_ID")),
         urlPublica: URL_PUBLICA(), config: Object.assign({}, db.config, { pexels: db.config.pexels ? "configurada" : "" }),
@@ -1069,7 +1271,8 @@ module.exports = function criarMarketing({ chamarCerebro, enviarJson, lerCorpo, 
         db.posts = db.posts.filter((x) => x !== p); salvar(); return enviarJson(res, 200, { ok: true });
       }
       if (acao === "duplicar") {
-        const c = limparPost({ redes: p.redes, legenda: p.legenda, tema: p.tema, midias: p.midias, quando: null });
+        const c = limparPost({ redes: p.redes, legenda: p.legenda, tema: p.tema, midias: p.midias, quando: null, contas: p.contas, collab: p.collab });
+        c.foco = p.foco;
         db.posts.push(c); salvar(); return enviarJson(res, 200, c);
       }
       if (acao === "desaprovar" && p.status === "aprovado") { p.status = "rascunho"; salvar(); return enviarJson(res, 200, p); }
@@ -1077,7 +1280,10 @@ module.exports = function criarMarketing({ chamarCerebro, enviarJson, lerCorpo, 
       const prob = problemasDoPost(p);
       if (prob.length) return enviarJson(res, 400, { erro: "Antes de aprovar: " + prob.join(", ") + "." });
       if (acao === "aprovar" || acao === "publicar") {
-        const rep = p.status === "erro" ? "" : await conferirRepetido(p); // "tentar de novo" de um post com erro não é repetição
+        // versão do texto para cada conta extra (o mesmo texto não sai em duas contas no mesmo dia)
+        if (p.redes.some(redeMeta)) { try { await prepararLegendas(p); } catch (e) { return enviarJson(res, 502, { erro: e.message }); } }
+        // "tentar de novo": as contas que já saíram são puladas; a checagem vale só para as que faltam
+        const rep = p.status === "erro" ? "" : await repeticoes(p, acao === "aprovar" ? "aprovar" : "publicar");
         if (rep) return enviarJson(res, 409, { erro: rep });
       }
       if (acao === "aprovar") {
@@ -1117,11 +1323,11 @@ module.exports = function criarMarketing({ chamarCerebro, enviarJson, lerCorpo, 
     if (url === "/api/mkt/responder") {
       const texto = String(corpo.texto || "").trim().slice(0, 1000);
       if (!texto) return enviarJson(res, 400, { erro: "Resposta vazia." });
-      await responderComentario(String(corpo.id || ""), texto);
+      await responderComentario(String(corpo.conta || ""), String(corpo.id || ""), texto);
       return enviarJson(res, 200, { ok: true });
     }
     if (url === "/api/mkt/ignorar") { db.respondidos[String(corpo.id || "")] = "ignorado"; salvar(); return enviarJson(res, 200, { ok: true }); }
-    if (url === "/api/mkt/relatorio") return enviarJson(res, 200, await relatorio());
+    if (url === "/api/mkt/relatorio") return enviarJson(res, 200, await relatorio(String(corpo.conta || "")));
     if (url === "/api/mkt/arte" || url === "/api/mkt/reel") {
       if (!estudio) return enviarJson(res, 503, { erro: "Estúdio indisponível no servidor (rode: npm install e apt-get install -y ffmpeg fonts-montserrat)." });
       const p = acharPost(String(corpo.id || ""));
@@ -1159,13 +1365,37 @@ module.exports = function criarMarketing({ chamarCerebro, enviarJson, lerCorpo, 
     if (url === "/api/mkt/tiktok/chaves") { tiktok.salvarChaves(corpo); return enviarJson(res, 200, tiktok.estado()); }
     if (url === "/api/mkt/tiktok/iniciar") return enviarJson(res, 200, { url: tiktok.iniciar() });
     if (url === "/api/mkt/tiktok/desconectar") { tiktok.desconectar(); return enviarJson(res, 200, tiktok.estado()); }
-    if (url === "/api/mkt/diagnostico") return enviarJson(res, 200, await diagnostico());
+    if (url === "/api/mkt/diagnostico") return enviarJson(res, 200, await diagnostico(String(corpo.conta || "")));
     if (url === "/api/mkt/plano") return enviarJson(res, 200, { posts: await planoDaSemana({ foco: corpo.foco, quantidade: corpo.quantidade, inicio: corpo.inicio }) });
     if (url === "/api/mkt/links") return enviarJson(res, 200, { links: db.links, base: URL_PUBLICA() + "/r/" });
     if (url === "/api/mkt/link") return enviarJson(res, 200, { codigo: criarLink(corpo) });
     if (url === "/api/mkt/link-excluir") { delete db.links[String(corpo.codigo || "")]; salvar(); return enviarJson(res, 200, { ok: true }); }
     if (url === "/api/mkt/meta/segredo") { await salvarSegredoApp(corpo.segredo); return enviarJson(res, 200, { ok: true }); }
-    if (url === "/api/mkt/meta/iniciar") return enviarJson(res, 200, { url: iniciarConexaoMeta() });
+    if (url === "/api/mkt/meta/iniciar") return enviarJson(res, 200, { url: contas.iniciar({ modo: corpo.modo, contaId: String(corpo.conta || "") }) });
+    // ---- contas da Meta (o painel nunca recebe token)
+    if (url === "/api/mkt/contas/pendentes") return enviarJson(res, 200, { paginas: contas.pendente(corpo.escolha) });
+    if (url === "/api/mkt/contas/adicionar") {
+      const feitas = contas.adicionar(corpo.escolha, corpo.itens);
+      for (const c of feitas) await contas.testar(c);
+      return enviarJson(res, 200, { contas: contas.lista().map(contas.publico), adicionadas: feitas.map(contas.publico) });
+    }
+    if (url === "/api/mkt/contas/testar") {
+      const c = contas.achar(String(corpo.id || ""));
+      if (!c) return enviarJson(res, 404, { erro: "Conta não encontrada." });
+      return enviarJson(res, 200, await contas.testar(c));
+    }
+    if (url === "/api/mkt/contas/remover") {
+      const id = String(corpo.id || "");
+      const agendados = db.posts.filter((p) => p.status === "aprovado" && (p.contas || []).includes(id)).length;
+      const saindo = contas.achar(id);
+      // rotas que apontavam para o id passam a apontar para o @ (voltam sozinhas se a conta for adicionada de novo)
+      if (saindo && saindo.igUsuario) for (const r of Object.values(cfgP().rotas || {})) r.contas = (r.contas || []).map((x) => x === id ? "@" + contas.usuarioLimpo(saindo.igUsuario) : x);
+      salvar();
+      contas.remover(id);
+      return enviarJson(res, 200, { ok: true, aviso: agendados ? agendados + " post(s) agendado(s) usavam essa conta: edite-os para escolher outra." : "" });
+    }
+    if (url === "/api/mkt/contas/padrao") { contas.definirPadrao(String(corpo.id || "")); return enviarJson(res, 200, { contas: contas.lista().map(contas.publico) }); }
+    if (url === "/api/mkt/contas/editar") return enviarJson(res, 200, contas.editar(String(corpo.id || ""), { apelido: corpo.apelido, tipo: corpo.tipo }));
     if (url === "/api/mkt/senha") {
       const nova = String(corpo.nova || "");
       if (nova.length < 6) return enviarJson(res, 400, { erro: "A senha nova precisa ter pelo menos 6 caracteres." });

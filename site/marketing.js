@@ -1,4 +1,4 @@
-/* Agente de Marketing — painel do HERUPU LEGENDÁRIO */
+/* Agente de Marketing — painel */
 (function () {
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
@@ -6,7 +6,7 @@
   var senha = "";
   try { senha = localStorage.getItem(CHAVE_SENHA) || ""; } catch (e) { /* sem armazenamento */ }
 
-  var estado = { posts: [], filtro: "todos", editando: null, midias: [], video: null, quadros: [], duracao: 0, foco: "" };
+  var estado = { posts: [], filtro: "todos", editando: null, midias: [], video: null, quadros: [], duracao: 0, foco: "", contas: [], contasPost: null, escolha: "" };
 
   // ------------------------------------------------------------ utilidades
   function el(tag, attrs, filhos) {
@@ -67,6 +67,7 @@
     carregar().then(function () {
       try { localStorage.setItem(CHAVE_SENHA, senha); } catch (e2) { /* ok */ }
       $("senha").value = "";
+      abrirEscolha();
     }).catch(function (err) { aviso(err.message, "avisoLogin"); });
   });
   $("btnSair").addEventListener("click", sair);
@@ -76,16 +77,18 @@
     return api("estado").then(function (j) {
       $("telaLogin").hidden = true; $("telaPainel").hidden = false; aviso("", "avisoLogin");
       estado.posts = j.posts || [];
+      estado.contas = j.contas || [];
       var c = $("conexao"); c.textContent = "";
-      c.appendChild(el("span", { classe: j.instagram && j.meta ? "ok" : "falta", texto: (j.instagram && j.meta ? "● Instagram conectado" : "○ Instagram não configurado") }));
-      c.appendChild(document.createTextNode("   "));
-      c.appendChild(el("span", { classe: j.facebook && j.meta ? "ok" : "falta", texto: (j.facebook && j.meta ? "● Facebook conectado" : "○ Facebook não configurado") }));
-      $("statusMeta").textContent = j.conexao
-        ? "Conectado à Página " + j.conexao.pagina + (j.conexao.instagram ? " e ao Instagram @" + j.conexao.instagram : "") + " desde " + dataBonita(j.conexao.em) + "."
-        : (j.meta ? "Conectado pelas chaves do servidor (.env)." : "Ainda não conectado.");
+      var boas = estado.contas.filter(function (x) { return x.status !== "erro"; });
+      c.appendChild(el("span", { classe: estado.contas.length && boas.length === estado.contas.length ? "ok" : "falta",
+        texto: estado.contas.length ? "● " + estado.contas.length + " conta(s) Instagram/Facebook" + (boas.length < estado.contas.length ? " · " + (estado.contas.length - boas.length) + " com problema" : "") : "○ Instagram/Facebook não conectado" }));
+      var avisos = estado.contas.filter(function (x) { return x.aviso; });
+      if (avisos.length) c.appendChild(el("span", { classe: "falta", texto: "  · ⚠ " + avisos.length + " conta(s) precisam reconectar logo (veja em Ajustes)" }));
+      $("statusMeta").textContent = estado.contas.length ? "" : "Nenhuma conta conectada ainda.";
       $("btnConectarMeta").hidden = !j.podeConectar;
-      if (!j.conexao) $("blocoSegredo").open = !j.podeConectar;
-      if (!j.podeConectar && !j.meta) $("statusMeta").textContent += " Para usar o botão, o servidor precisa de META_APP_ID e META_APP_SECRET no .env.";
+      if (!estado.contas.length) $("blocoSegredo").open = !j.podeConectar;
+      if (!j.podeConectar) $("statusMeta").textContent += " Para adicionar contas, cole a Chave Secreta do app da Meta (abaixo) ou coloque META_APP_ID e META_APP_SECRET no .env.";
+      desenharContas(); desenharContasPost(); desenharRelConta();
       c.appendChild(document.createTextNode("   "));
       c.appendChild(el("span", { classe: j.tiktok && j.tiktok.conectado ? "ok" : "falta", texto: j.tiktok && j.tiktok.conectado ? "● TikTok conectado" : "○ TikTok não conectado" }));
       if (!j.meta || !(j.tiktok && j.tiktok.conectado)) c.appendChild(el("span", { texto: "  · conecte em Ajustes" }));
@@ -126,13 +129,13 @@
     var lista = $("listaPosts"); lista.textContent = "";
     var posts = estado.posts.filter(function (p) { return estado.filtro === "todos" || p.status === estado.filtro; });
     if (estado.filtro === "aprovado") posts.sort(function (a, b) { return Date.parse(a.quando) - Date.parse(b.quando); });
-    if (!posts.length) { lista.appendChild(el("p", { classe: "mkt-vazio", texto: "Nenhum post aqui. Crie um na aba Novo, ou peça por voz: “Legendário, cria um post sobre…”." })); return; }
+    if (!posts.length) { lista.appendChild(el("p", { classe: "mkt-vazio", texto: "Nenhum post aqui. Crie um na aba Novo, ou peça por voz ao assistente: “cria um post sobre…”." })); return; }
     posts.forEach(function (p) {
       var card = el("article", { classe: "mkt-card" }, [
         el("div", { classe: "topo-card" }, [
           el("span", {}, [el("span", { classe: "selo selo-" + p.status, texto: NOMES_STATUS[p.status] || p.status }),
             p.formato ? el("span", { classe: "selo selo-formato", texto: p.formato + (p.objetivo ? " · " + p.objetivo : "") }) : null]),
-          el("span", { classe: "quando", texto: p.redes.join(" + ") + " · " + dataBonita(p.quando) })
+          el("span", { classe: "quando", texto: p.redes.join(" + ") + (p.redes.some(redeMeta) ? " · " + nomesContas(p.contas) : "") + " · " + dataBonita(p.quando) })
         ])
       ]);
       if (p.midias.length) card.appendChild(el("div", { classe: "miniaturas" }, p.midias.map(function (m, i) {
@@ -167,9 +170,17 @@
         el("ol", {}, p.roteiro.map(function (t) { return el("li", { texto: t }); })),
         p.ideiaImagem ? el("p", { classe: "nota", texto: "Arte/gravação: " + p.ideiaImagem }) : null]));
       card.appendChild(el("div", { classe: "texto", texto: p.legenda || "(sem legenda)" }));
-      Object.keys(p.resultados || {}).forEach(function (rede) {
-        var r = p.resultados[rede];
-        var linha = el("p", { classe: "resultado " + (r.ok ? "ok" : "falha") }, [rede + ": " + (r.ok ? "publicado " + (r.aviso ? "(" + r.aviso + ") " : "") : "falhou: " + r.erro + " ")]);
+      if (p.collab && p.collab.length) card.appendChild(el("p", { classe: "nota", texto: "Collab: " + p.collab.map(function (u) { return "@" + u; }).join(", ") }));
+      var outrasLegendas = Object.keys(p.legendas || {}).filter(function (id) { return p.legendas[id]; });
+      if (outrasLegendas.length) card.appendChild(el("details", {}, [el("summary", { texto: "Texto de cada conta (" + (outrasLegendas.length + 1) + ")" })].concat(outrasLegendas.map(function (id) {
+        return el("div", {}, [el("strong", { texto: nomesContas([id]) }), el("div", { classe: "texto", texto: p.legendas[id] })]);
+      }))));
+      Object.keys(p.resultados || {}).forEach(function (chave) {
+        var r = p.resultados[chave]; if (!r || typeof r !== "object") return;
+        var rede = r.rede || chave.split(":")[0];
+        var nome = { instagram: "Instagram", facebook: "Facebook", tiktok: "TikTok" }[rede] || rede;
+        var quem = r.conta ? " " + r.conta : "";
+        var linha = el("p", { classe: "resultado " + (r.ok ? "ok" : "falha") }, [nome + quem + ": " + (r.ok ? "publicado " + (r.collab ? "com Collab " + r.collab.join(", ") + " " : "") + (r.aviso ? "(" + r.aviso + ") " : "") : "com erro: " + r.erro + " ")]);
         if (r.ok && r.link) linha.appendChild(el("a", { href: r.link, target: "_blank", rel: "noopener", texto: "ver post" }));
         card.appendChild(linha);
       });
@@ -238,6 +249,7 @@
     $("tituloEditor").textContent = "NOVO POST";
     $("tema").value = ""; $("legenda").value = ""; $("quando").value = "";
     $("redeInstagram").checked = true; $("redeFacebook").checked = false; $("redeTiktok").checked = false;
+    estado.contasPost = null; $("collab").value = ""; desenharContasPost();
     $("ideiaImagem").hidden = true;
     $("formato").value = "imagem"; desenharRoteiro(null);
     contar(); desenharMidias();
@@ -259,6 +271,8 @@
     $("redeInstagram").checked = p.redes.indexOf("instagram") >= 0;
     $("redeFacebook").checked = p.redes.indexOf("facebook") >= 0;
     $("redeTiktok").checked = p.redes.indexOf("tiktok") >= 0;
+    estado.contasPost = (p.contas || []).slice(); desenharContasPost();
+    $("collab").value = (p.collab || []).map(function (u) { return "@" + u; }).join(", ");
     $("formato").value = p.formato || "imagem"; desenharRoteiro(p);
     $("ideiaImagem").hidden = !p.ideiaImagem;
     if (p.ideiaImagem) $("ideiaImagem").textContent = "Ideia de imagem: " + p.ideiaImagem;
@@ -275,12 +289,14 @@
     if ($("redeTiktok").checked) redes.push("tiktok");
     return {
       id: estado.editando || undefined, redes: redes, tema: $("tema").value.trim(), legenda: $("legenda").value,
+      contas: contasMarcadas(), collab: $("collab").value,
       midias: estado.midias, video: estado.video, foco: estado.foco || undefined, formato: estado.video ? "reels" : $("formato").value, quando: $("quando").value ? new Date($("quando").value).toISOString() : null
     };
   }
   function salvarEditor() {
     var d = dadosDoEditor();
     if (!d.redes.length) return Promise.reject(new Error("Marque pelo menos uma rede."));
+    if ((d.redes.indexOf("instagram") >= 0 || d.redes.indexOf("facebook") >= 0) && !d.contas.length) return Promise.reject(new Error("Marque pelo menos uma conta (ou conecte em Ajustes → Contas)."));
     return api("salvar", d).then(function (p) { estado.editando = p.id; return p; });
   }
   $("btnSalvar").addEventListener("click", function (e) {
@@ -441,7 +457,7 @@
       j.comentarios.forEach(function (c) {
         var caixa = el("textarea", { rows: "3", placeholder: "Sua resposta" });
         var card = el("article", { classe: "mkt-card" }, [
-          el("div", {}, [el("span", { classe: "autor", texto: "@" + c.usuario }), " · " + dataBonita(c.quando)]),
+          el("div", {}, [el("span", { classe: "autor", texto: "@" + c.usuario }), " · " + dataBonita(c.quando) + " · em " + c.conta]),
           el("div", { classe: "texto", texto: c.texto }),
           el("div", { classe: "contexto", texto: "No post: " + (c.post || "") }),
           caixa
@@ -455,7 +471,7 @@
           el("button", { classe: "botao principal", type: "button", texto: "Responder", onclick: function (ev) {
             if (!caixa.value.trim()) { aviso("Escreva ou gere a resposta primeiro."); return; }
             var v = ocupado(ev.target, "Enviando…");
-            api("responder", { id: c.id, texto: caixa.value }).then(function () { card.remove(); aviso("Resposta enviada para @" + c.usuario + "."); })
+            api("responder", { conta: c.contaId, id: c.id, texto: caixa.value }).then(function () { card.remove(); aviso("Resposta enviada para @" + c.usuario + "."); })
               .catch(function (err) { aviso(err.message); v(); });
           } }),
           el("button", { classe: "botao", type: "button", texto: "Ignorar", onclick: function () { api("ignorar", { id: c.id }).then(function () { card.remove(); }); } })
@@ -471,7 +487,7 @@
   $("btnRelatorio").addEventListener("click", function (e) {
     var volta = ocupado(e.target, "Calculando…");
     var lista = $("listaRelatorio"); lista.textContent = ""; $("resumoConta").textContent = "";
-    api("relatorio").then(function (j) {
+    api("relatorio", { conta: $("relConta").value }).then(function (j) {
       var soma = { alcance: 0, curtidas: 0, comentarios: 0 };
       var semana = Date.now() - 7 * 864e5;
       j.midias.forEach(function (m) {
@@ -562,7 +578,7 @@
 
   $("btnConectarMeta").addEventListener("click", function (e) {
     var volta = ocupado(e.target, "Abrindo a Meta…");
-    api("meta/iniciar", {}).then(function (j) { location.href = j.url; }).catch(function (err) { aviso(err.message); volta(); });
+    api("meta/iniciar", { modo: "adicionar" }).then(function (j) { location.href = j.url; }).catch(function (err) { aviso(err.message); volta(); });
   });
   $("btnSegredo").addEventListener("click", function (e) {
     var v = $("segredoMeta").value.trim();
@@ -570,7 +586,7 @@
     var volta = ocupado(e.target, "Conferindo com a Meta…");
     api("meta/segredo", { segredo: v }).then(function () {
       $("segredoMeta").value = ""; $("blocoSegredo").open = false;
-      aviso("✔ Chave Secreta conferida e salva. Agora toque em CONECTAR INSTAGRAM / FACEBOOK."); return carregar();
+      aviso("✔ Chave Secreta conferida e salva. Agora toque em + ADICIONAR CONTA."); return carregar();
     }).catch(function (err) { aviso(err.message); }).then(volta);
   });
   $("btnTrocarSenha").addEventListener("click", function (e) {
@@ -639,6 +655,7 @@
         rbox.appendChild(el("label", { classe: "linha-check" }, [cb, " " + SEGMENTOS[k]]));
       });
     }
+    desenharRotas(pl);
     var porDia = c.horarios.reduce(function (t, h) { return t + (h.formato === "ambos" ? 2 : 1); }, 0);
     var st = $("pilotoStatus"); st.textContent = "";
     st.appendChild(el("span", { classe: c.ligado ? "ok" : "falta", texto: c.ligado ? "● Ligado: " + porDia + " posts por dia em " + c.horarios.length + " horários" : "○ Desligado" }));
@@ -648,7 +665,7 @@
     if (!pl.fila.length) fila.appendChild(el("p", { classe: "nota", texto: c.ligado ? "Nada na fila ainda. O primeiro post fica pronto em poucos minutos." : "Ligue o piloto e salve." }));
     pl.fila.forEach(function (p) {
       fila.appendChild(el("div", { classe: "mkt-link" }, [
-        el("div", {}, [el("div", { texto: dataBonita(p.quando) + " · " + ({ reels: "Reel", imagem: "Arte", carrossel: "Carrossel" }[p.formato] || p.formato) + " · " + (NOMES_FOCO[p.foco] || p.foco || "") }), el("div", { classe: "nota", texto: p.gancho || "" }),
+        el("div", {}, [el("div", { texto: dataBonita(p.quando) + " · " + ({ reels: "Reel", imagem: "Arte", carrossel: "Carrossel" }[p.formato] || p.formato) + " · " + (NOMES_FOCO[p.foco] || p.foco || "") + ((p.contas || []).length ? " · " + p.contas.join(" + ") : "") + (p.pessoal ? " (pessoal)" : "") }), el("div", { classe: "nota", texto: p.gancho || "" }),
           p.aviso ? el("div", { classe: "problemas", texto: p.aviso }) : null]),
         el("span", { classe: "selo selo-" + p.status, texto: NOMES_STATUS[p.status] || p.status })
       ]));
@@ -656,6 +673,49 @@
     var log = $("pilotoLog"); log.textContent = "";
     pl.log.forEach(function (l) { log.appendChild(el("li", { texto: dataBonita(l.em) + ": " + l.texto })); });
   }
+  // onde cada segmento publica (contas da empresa + TikTok ligado/desligado) e a conta pessoal
+  function desenharRotas(pl) {
+    var c = pl.config, box = $("pilotoRotas");
+    if (!box.dataset.mexido) {
+      box.textContent = "";
+      var empresas = estado.contas.filter(function (x) { return x.tipo !== "pessoal"; });
+      Object.keys(SEGMENTOS).forEach(function (f) {
+        var rota = (c.rotas || {})[f] || { contas: [], tiktok: true };
+        var marcados = rota.contas || [];
+        var opcoes = empresas.map(function (x) { return { valor: x.instagram ? "@" + x.instagram : x.id, nome: x.apelido + (x.instagram ? " (@" + x.instagram + ")" : ""), marcado: marcados.indexOf(x.id) >= 0 || marcados.indexOf("@" + x.instagram) >= 0 }; });
+        // "@usuario" pedido que ainda não está conectado continua marcado (vai na padrão até conectar)
+        marcados.filter(function (r) { return r.charAt(0) === "@" && !empresas.some(function (x) { return "@" + x.instagram === r; }); })
+          .forEach(function (r) { opcoes.push({ valor: r, nome: r + " (ainda não conectada → vai na padrão)", marcado: true }); });
+        var linha = el("div", { classe: "mkt-rota", "data-foco": f }, [el("strong", { texto: SEGMENTOS[f] }), el("span", { classe: "nota", texto: " · Publicar em:" })]);
+        var grupo = el("div", { classe: "mkt-redes" });
+        opcoes.forEach(function (o) {
+          var cb = el("input", { type: "checkbox", value: o.valor, "data-tipo": "conta" }); cb.checked = o.marcado;
+          grupo.appendChild(el("label", { classe: "linha-check" }, [cb, " " + o.nome]));
+        });
+        var tt = el("input", { type: "checkbox", "data-tipo": "tiktok" }); tt.checked = rota.tiktok !== false;
+        grupo.appendChild(el("label", { classe: "linha-check" }, [tt, " TikTok"]));
+        linha.appendChild(grupo);
+        var r = (pl.rotas || {})[f];
+        if (r && r.aviso) linha.appendChild(el("p", { classe: "problemas", texto: "⚠ " + r.aviso }));
+        box.appendChild(linha);
+      });
+    }
+    var ps = c.pessoal || {}, cp = pl.contaPessoal;
+    $("pilotoPessoalNota").textContent = (cp ? "Conta: " + cp.apelido + " (@" + cp.instagram + "). " : "Nenhuma conta pessoal conectada ainda (Ajustes → Contas). ") +
+      "Desligada por padrão. Quando ligada: no máximo 1 post por dia, tom de fundador em primeira pessoa (\"eu criei\", bastidor) e sempre com convite de Collab para a conta da empresa do segmento. Nunca vai para o TikTok.";
+    var pbox = $("pilotoPessoal");
+    if (!pbox.dataset.mexido) {
+      $("pessoalLigado").checked = !!ps.ligado; $("pessoalLigado").disabled = !cp;
+      $("pessoalHora").value = ps.hora || "20:00"; $("pessoalFormato").value = ps.formato || "reels";
+      var sb = $("pessoalSegmentos"); sb.textContent = "";
+      Object.keys(SEGMENTOS).forEach(function (k) {
+        var cb = el("input", { type: "checkbox", value: k }); cb.checked = (ps.segmentos || []).indexOf(k) >= 0;
+        sb.appendChild(el("label", { classe: "linha-check" }, [cb, " " + SEGMENTOS[k]]));
+      });
+    }
+  }
+  $("pilotoRotas").addEventListener("change", function () { $("pilotoRotas").dataset.mexido = "1"; });
+  $("pilotoPessoal").addEventListener("change", function () { $("pilotoPessoal").dataset.mexido = "1"; });
   $("pilotoRodizio").addEventListener("change", function () { $("pilotoRodizio").dataset.mexido = "1"; });
   $("pilotoHorarios").addEventListener("input", function () { $("pilotoHorarios").dataset.mexido = "1"; });
   $("pilotoHorarios").addEventListener("change", function () { $("pilotoHorarios").dataset.mexido = "1"; });
@@ -673,9 +733,21 @@
       return { hora: c[0].value, formato: c[1].value, foco: c[2].value };
     });
     var rodizio = Array.prototype.filter.call($("pilotoRodizio").querySelectorAll("input"), function (x) { return x.checked; }).map(function (x) { return x.value; });
+    var rotas = {};
+    Array.prototype.forEach.call($("pilotoRotas").querySelectorAll(".mkt-rota"), function (l) {
+      rotas[l.dataset.foco] = {
+        contas: Array.prototype.filter.call(l.querySelectorAll('input[data-tipo="conta"]'), function (x) { return x.checked; }).map(function (x) { return x.value; }),
+        tiktok: l.querySelector('input[data-tipo="tiktok"]').checked
+      };
+    });
+    var pessoal = { ligado: $("pessoalLigado").checked, hora: $("pessoalHora").value, formato: $("pessoalFormato").value,
+      conta: estado.piloto && estado.piloto.contaPessoal ? estado.piloto.contaPessoal.id : "",
+      segmentos: Array.prototype.filter.call($("pessoalSegmentos").querySelectorAll("input"), function (x) { return x.checked; }).map(function (x) { return x.value; }) };
+    var corpo = { ligado: $("pilotoLigado").checked, aprovacao: $("pilotoAprovacao").value, redes: redes, horarios: horarios, rodizio: rodizio, pessoal: pessoal };
+    if (Object.keys(rotas).length) corpo.rotas = rotas;
     var volta = ocupado(e.target, "Salvando…");
-    api("piloto", { ligado: $("pilotoLigado").checked, aprovacao: $("pilotoAprovacao").value, redes: redes, horarios: horarios, rodizio: rodizio }).then(function (pl) {
-      delete $("pilotoHorarios").dataset.mexido; delete $("pilotoRodizio").dataset.mexido;
+    api("piloto", corpo).then(function (pl) {
+      delete $("pilotoHorarios").dataset.mexido; delete $("pilotoRodizio").dataset.mexido; delete $("pilotoRotas").dataset.mexido; delete $("pilotoPessoal").dataset.mexido;
       estado.piloto = pl; desenharPiloto();
       aviso(pl.config.ligado ? "✔ Piloto ligado. Ele monta os posts de hoje e amanhã sozinho, um a cada 10 minutos." : "Piloto salvo (desligado).");
     }).catch(function (err) { aviso(err.message); }).then(volta);
@@ -830,16 +902,121 @@
     api("google/desconectar", {}).then(carregar).catch(function (err) { aviso(err.message); });
   });
 
+  // ------------------------------------------------------------ contas de Instagram/Facebook
+  function redeMeta(r) { return r === "instagram" || r === "facebook"; }
+  function contaPorId(id) { return estado.contas.filter(function (x) { return x.id === id; })[0]; }
+  function nomesContas(ids) {
+    return (ids || []).map(function (id) { var x = contaPorId(id); return x ? (x.instagram ? "@" + x.instagram : x.apelido) : "conta removida"; }).join(" + ") || "sem conta";
+  }
+  var NOMES_STATUS_CONTA = { ok: "● funcionando", erro: "● com problema", sem_teste: "○ ainda não testada" };
+  function desenharContas() {
+    var box = $("listaContas"); box.textContent = "";
+    estado.contas.forEach(function (x) {
+      var nome = el("input", { type: "text", value: x.apelido, "aria-label": "Apelido da conta", maxlength: "40" });
+      var pessoal = el("input", { type: "checkbox" }); pessoal.checked = x.tipo === "pessoal";
+      var card = el("article", { classe: "mkt-card" }, [
+        el("div", { classe: "topo-card" }, [
+          el("strong", { texto: (x.instagram ? "@" + x.instagram : "(sem Instagram)") + (x.padrao ? "  ★ padrão" : "") }),
+          el("span", { classe: "selo " + (x.status === "ok" ? "selo-publicado" : x.status === "erro" ? "selo-erro" : "selo-rascunho"), texto: NOMES_STATUS_CONTA[x.status] || x.status })
+        ]),
+        el("p", { classe: "nota", texto: "Página: " + (x.pagina || "?") + " · conectada em " + dataBonita(x.conectadoEm) + (x.testadoEm ? " · testada em " + dataBonita(x.testadoEm) : "") +
+          (x.acessoAte ? " · acesso aos dados até " + new Date(x.acessoAte).toLocaleDateString("pt-BR") : "") }),
+        x.statusMsg ? el("p", { classe: "problemas", texto: x.statusMsg }) : null,
+        x.aviso ? el("p", { classe: "problemas", texto: "⚠ " + x.aviso }) : null,
+        el("label", { texto: "Apelido" }), nome,
+        el("label", { classe: "linha-check" }, [pessoal, " Conta pessoal (fundador): fora do piloto, 1 post por dia, sempre com Collab"])
+      ]);
+      var acoes = el("div", { classe: "acoes" });
+      acoes.appendChild(el("button", { classe: "botao", type: "button", texto: "Salvar nome", onclick: function (ev) {
+        var v = ocupado(ev.target, "…");
+        api("contas/editar", { id: x.id, apelido: nome.value, tipo: pessoal.checked ? "pessoal" : "empresa" }).then(function () { aviso("Conta atualizada."); return carregar(); }).catch(function (err) { aviso(err.message); }).then(v);
+      } }));
+      acoes.appendChild(el("button", { classe: "botao", type: "button", texto: "Testar conexão", onclick: function (ev) {
+        var v = ocupado(ev.target, "Testando…");
+        api("contas/testar", { id: x.id }).then(function (r) { aviso(r.status === "ok" ? "✔ " + r.apelido + " funcionando." : "✖ " + r.apelido + ": " + r.statusMsg); return carregar(); }).catch(function (err) { aviso(err.message); }).then(v);
+      } }));
+      acoes.appendChild(el("button", { classe: "botao", type: "button", texto: "Reconectar", onclick: function (ev) {
+        var v = ocupado(ev.target, "Abrindo a Meta…");
+        api("meta/iniciar", { modo: "reconectar", conta: x.id }).then(function (j) { location.href = j.url; }).catch(function (err) { aviso(err.message); v(); });
+      } }));
+      if (!x.padrao && x.tipo !== "pessoal") acoes.appendChild(el("button", { classe: "botao", type: "button", texto: "Definir como padrão", onclick: function (ev) {
+        var v = ocupado(ev.target, "…");
+        api("contas/padrao", { id: x.id }).then(function () { aviso(x.apelido + " agora é a conta padrão."); return carregar(); }).catch(function (err) { aviso(err.message); }).then(v);
+      } }));
+      acoes.appendChild(el("button", { classe: "botao", type: "button", texto: "Remover", onclick: function (ev) {
+        if (!confirmarNoBotao(ev.target, "Toque de novo para remover")) return;
+        api("contas/remover", { id: x.id }).then(function (r) { aviso("Conta removida." + (r.aviso ? " " + r.aviso : "")); return carregar(); }).catch(function (err) { aviso(err.message); });
+      } }));
+      card.appendChild(acoes);
+      box.appendChild(card);
+    });
+  }
+  // campo "Contas" do editor (múltipla escolha); novo post começa com a conta padrão
+  function desenharContasPost() {
+    var box = $("contasPost"); if (!box) return;
+    var marcadas = estado.contasPost || estado.contas.filter(function (x) { return x.padrao; }).map(function (x) { return x.id; });
+    box.textContent = "";
+    if (!estado.contas.length) { box.appendChild(el("span", { classe: "nota", texto: "Nenhuma conta conectada (Ajustes → Contas)." })); return; }
+    estado.contas.forEach(function (x) {
+      var cb = el("input", { type: "checkbox", value: x.id }); cb.checked = marcadas.indexOf(x.id) >= 0;
+      cb.addEventListener("change", function () { estado.contasPost = contasMarcadas(); });
+      box.appendChild(el("label", { classe: "linha-check" }, [cb, " " + x.apelido + (x.instagram ? " (@" + x.instagram + ")" : "") + (x.tipo === "pessoal" ? " · pessoal" : "")]));
+    });
+  }
+  function contasMarcadas() {
+    return Array.prototype.filter.call($("contasPost").querySelectorAll("input"), function (x) { return x.checked; }).map(function (x) { return x.value; });
+  }
+  function desenharRelConta() {
+    var sel = $("relConta"), antes = sel.value; sel.textContent = "";
+    estado.contas.filter(function (x) { return x.instagram; }).forEach(function (x) {
+      var o = el("option", { value: x.id, texto: x.apelido + " (@" + x.instagram + ")" });
+      if (antes ? x.id === antes : x.padrao) o.selected = true;
+      sel.appendChild(o);
+    });
+  }
+  // depois do login da Meta: lista as Páginas para marcar quais entram
+  function abrirEscolha() {
+    if (!estado.escolha) return;
+    abrirAba("ajustes");
+    api("contas/pendentes", { escolha: estado.escolha }).then(function (j) {
+      var box = $("listaEscolha"); box.textContent = "";
+      j.paginas.forEach(function (pg) {
+        var cb = el("input", { type: "checkbox", value: pg.pageId }); cb.checked = pg.temInstagram && !pg.jaAdicionada; cb.disabled = !pg.temInstagram;
+        var ap = el("input", { type: "text", value: pg.apelido, maxlength: "40", "aria-label": "Apelido" });
+        box.appendChild(el("div", { classe: "mkt-card", "data-page": pg.pageId }, [
+          el("label", { classe: "linha-check" }, [cb, " " + pg.pagina + (pg.instagram ? " · @" + pg.instagram : "") + (pg.jaAdicionada ? " (já está no painel: atualiza o token)" : "")]),
+          pg.temInstagram ? ap : el("p", { classe: "problemas", texto: "Sem Instagram profissional ligado a esta Página. Ligue o Instagram a ela (Configurações da Página → Contas vinculadas) e faça o login de novo." })
+        ]));
+      });
+      $("blocoEscolha").hidden = false;
+      $("blocoEscolha").scrollIntoView({ behavior: "smooth" });
+    }).catch(function (err) { estado.escolha = ""; aviso(err.message); });
+  }
+  $("btnAdicionarMarcadas").addEventListener("click", function (e) {
+    var itens = Array.prototype.filter.call($("listaEscolha").querySelectorAll("[data-page]"), function (d) { var cb = d.querySelector('input[type="checkbox"]'); return cb.checked && !cb.disabled; })
+      .map(function (d) { var ap = d.querySelector('input[type="text"]'); return { pageId: d.dataset.page, apelido: ap ? ap.value : "" }; });
+    if (!itens.length) { aviso("Marque pelo menos uma conta."); return; }
+    var volta = ocupado(e.target, "Adicionando e testando…");
+    api("contas/adicionar", { escolha: estado.escolha, itens: itens }).then(function (j) {
+      estado.escolha = ""; $("blocoEscolha").hidden = true;
+      aviso("✔ " + j.adicionadas.map(function (x) { return x.apelido + (x.status === "ok" ? "" : " (com problema: " + x.statusMsg + ")"); }).join(", ") + " no painel.");
+      delete $("pilotoRotas").dataset.mexido;
+      return carregar();
+    }).catch(function (err) { aviso(err.message); }).then(volta);
+  });
+  $("btnCancelarEscolha").addEventListener("click", function () { estado.escolha = ""; $("blocoEscolha").hidden = true; });
+
   // volta do login da Meta / TikTok / Google
   (function () {
     var q = new URLSearchParams(location.search);
     if (!q.get("meta")) return;
     history.replaceState(null, "", "marketing.html");
+    if (q.get("escolha")) estado.escolha = q.get("escolha");
     setTimeout(function () { aviso((q.get("meta") === "ok" ? "✔ " : "✖ ") + (q.get("msg") || "")); }, 300);
   })();
 
   // ------------------------------------------------------------ início
-  if (senha) carregar().catch(function (err) { sair(); aviso(err.message, "avisoLogin"); });
+  if (senha) carregar().then(abrirEscolha).catch(function (err) { sair(); aviso(err.message, "avisoLogin"); });
   else { $("telaLogin").hidden = false; }
   setInterval(function () { if (senha && !$("aba-posts").hidden && !document.querySelector("[data-confirmar]") && !document.querySelector(".mkt-card button:disabled")) carregar().catch(function () { /* ok */ }); }, 60000);
 })();
