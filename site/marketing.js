@@ -26,7 +26,17 @@
     a.hidden = !texto;
     if (texto && !alvo) window.scrollTo({ top: 0, behavior: "smooth" });
   }
+  // pedidos longos voltam 202 { aguarde: id }: o painel consulta a tarefa até terminar (evita o erro 504 do proxy)
   function api(caminho, corpo) {
+    return pedir(caminho, corpo).then(function (j) { return j && j.aguarde ? esperarTarefa(j.aguarde, Date.now()) : j; });
+  }
+  function esperarTarefa(id, inicio) {
+    if (Date.now() - inicio > 10 * 60e3) return Promise.reject(new Error("Demorou demais. Confira o resultado daqui a pouco."));
+    return new Promise(function (ok) { setTimeout(ok, 3000); })
+      .then(function () { return pedir("tarefa", { id: id }); })
+      .then(function (j) { return j && j.aguarde ? esperarTarefa(id, inicio) : j; });
+  }
+  function pedir(caminho, corpo) {
     return fetch("/api/mkt/" + caminho, {
       method: corpo ? "POST" : "GET",
       headers: { "Content-Type": "application/json", "x-herupu-senha": senha },

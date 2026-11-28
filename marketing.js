@@ -33,7 +33,14 @@ const path = require("path");
 const crypto = require("crypto");
 const { PRODUTOS, PLAYBOOK, FORMATOS } = require("./estrategia");
 
-module.exports = function criarMarketing({ chamarCerebro: cerebroGratis, enviarJson, lerCorpo, TIPOS, falarMp3 }) {
+module.exports = function criarMarketing({ chamarCerebro: cerebroGratis, enviarJson: enviarJsonBase, lerCorpo, TIPOS, falarMp3 }) {
+  // pedidos demorados (diagnóstico, kit, IA…) passam do limite de 60 s do proxy (erro 504):
+  // depois de 25 s a resposta vira uma "tarefa" que o painel consulta até terminar
+  const tarefas = new Map();
+  function enviarJson(res, status, corpo) {
+    if (res && res.__tarefa) { Object.assign(res.__tarefa, { feito: true, status, corpo }); return; }
+    return enviarJsonBase(res, status, corpo);
+  }
   const DIR_DADOS = path.join(__dirname, "dados");
   const DIR_MIDIA = path.join(DIR_DADOS, "midia");
   const ARQ = path.join(DIR_DADOS, "marketing.json");
@@ -1404,6 +1411,13 @@ module.exports = function criarMarketing({ chamarCerebro: cerebroGratis, enviarJ
     const auth = autorizado(req);
     if (!auth.ok) return enviarJson(res, auth.status, { erro: auth.erro });
     const corpo = req.method === "POST" ? JSON.parse((await lerCorpo(req, 12 * 1024 * 1024)) || "{}") : {};
+    if (url === "/api/mkt/tarefa") {
+      const t = tarefas.get(String(corpo.id || ""));
+      if (!t) return enviarJson(res, 404, { erro: "Essa tarefa não existe mais (o servidor pode ter reiniciado). Tente de novo." });
+      if (!t.feito) return enviarJson(res, 200, { aguarde: t.id });
+      tarefas.delete(t.id);
+      return enviarJson(res, t.status, t.corpo);
+    }
 
     if (url === "/api/mkt/estado") {
       return enviarJson(res, 200, {
@@ -1668,9 +1682,20 @@ module.exports = function criarMarketing({ chamarCerebro: cerebroGratis, enviarJ
       return true;
     }
     if (!url.startsWith("/api/mkt/")) return false;
-    tratar(req, res, url).catch((e) => {
+    const falha = (alvo) => (e) => {
       console.log("[HERUPU] marketing:", e.message);
-      enviarJson(res, e instanceof SyntaxError ? 400 : 502, { erro: e instanceof SyntaxError ? "Pedido inválido." : e.message });
+      enviarJson(alvo, e instanceof SyntaxError ? 400 : 502, { erro: e instanceof SyntaxError ? "Pedido inválido." : e.message });
+    };
+    if (req.method !== "POST" || url === "/api/mkt/tarefa") { tratar(req, res, url).catch(falha(res)); return true; }
+    // POST: responde normal se terminar em 25 s; senão devolve 202 + id e o painel consulta /api/mkt/tarefa
+    const t = { id: crypto.randomBytes(12).toString("hex"), feito: false, criada: Date.now() };
+    const falso = { __tarefa: t };
+    const fim = tratar(req, falso, url).catch(falha(falso));
+    Promise.race([fim, new Promise((ok) => setTimeout(ok, Number(process.env.MKT_TAREFA_MS) || 25000))]).then(() => {
+      if (t.feito) return enviarJsonBase(res, t.status, t.corpo);
+      tarefas.set(t.id, t);
+      for (const [id, x] of tarefas) if (Date.now() - x.criada > 30 * 60e3) tarefas.delete(id);
+      enviarJsonBase(res, 202, { aguarde: t.id });
     });
     return true;
   }
