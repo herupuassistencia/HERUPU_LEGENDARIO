@@ -50,8 +50,9 @@ module.exports = function criarGeminiPro({ DIR_DADOS }) {
   }
 
   async function salvarChave(nova) {
-    nova = String(nova || "").trim();
-    if (!/^[A-Za-z0-9_-]{30,60}$/.test(nova)) throw new Error("Isso não parece uma chave do Gemini (começa com AIza…, copie em aistudio.google.com/apikey).");
+    // tira espaços, quebras e aspas que vêm junto ao copiar no celular; quem confere de verdade é o Google
+    nova = String(nova || "").replace(/[\s"'`]+/g, "").replace(/^(GEMINI_API_KEY=|key=)/i, "");
+    if (nova.length < 20 || nova.length > 300 || !/^[A-Za-z0-9_.\-]+$/.test(nova)) throw new Error("Não reconheci a chave. Em aistudio.google.com/apikey toque no ícone de copiar ao lado da chave e cole aqui (sem o nome nem o projeto).");
     const antes = cfg.chave;
     cfg.chave = nova;
     try { await descobrir(true); } catch (e) { cfg.chave = antes; throw e; }

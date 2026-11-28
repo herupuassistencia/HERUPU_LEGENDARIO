@@ -16,6 +16,12 @@ const crypto = require("crypto");
 const PERMISSOES = ["pages_show_list", "pages_read_engagement", "pages_manage_posts", "instagram_basic",
   "instagram_content_publish", "instagram_manage_comments", "business_management"];
 const PERMISSOES_EXTRAS = ["instagram_manage_insights"];
+const ESSENCIAIS = ["pages_show_list", "pages_manage_posts", "instagram_basic", "instagram_content_publish"];
+const SEM = {
+  instagram_manage_comments: "a aba Comentários e a resposta automática não funcionam nesta conta",
+  pages_read_engagement: "o Facebook pode recusar alguns posts e o relatório fica incompleto",
+  business_management: "Páginas que estão num Gerenciador de Negócios podem não aparecer no login",
+};
 const DIAS_AVISO = 14;
 
 function traduzirErroMeta(e) {
@@ -143,9 +149,11 @@ module.exports = function criarContas({ DIR_DADOS, V, env, URL_PUBLICA }) {
       if (c.igId) c.igUsuario = (await graph(c, "GET", c.igId, { fields: "username" }, { ig: true })).username || c.igUsuario;
       else throw new Error("Esta Página não tem Instagram profissional ligado.");
       await conferirToken(c);
-      c.status = "ok";
-      c.statusMsg = (c.faltando || []).length ? "Faltam permissões: " + c.faltando.join(", ") + ". Reconecte e aceite todas." : "";
-      if ((c.faltando || []).length) c.status = "erro";
+      // só é "problema" se faltar permissão de PUBLICAR; as outras viram aviso do que deixa de funcionar
+      const falta = c.faltando || [], essenciais = falta.filter((p) => ESSENCIAIS.includes(p)), extras = falta.filter((p) => !ESSENCIAIS.includes(p));
+      c.status = essenciais.length ? "erro" : "ok";
+      c.statusMsg = essenciais.length ? "Faltam permissões para publicar: " + essenciais.join(", ") + ". Toque em Reconectar e aceite todas."
+        : extras.length ? "Publica normalmente. Sem a permissão " + extras.join(", ") + ": " + extras.map((p) => SEM[p] || "parte do painel não funciona").join("; ") + "." : "";
     } catch (e) { c.status = "erro"; c.statusMsg = e.message; }
     c.testadoEm = new Date().toISOString();
     salvar();
