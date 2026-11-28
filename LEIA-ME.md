@@ -75,6 +75,18 @@ Configuração no `.env`: `MKT_SENHA` e `META_APP_ID` (a Chave Secreta da Meta p
 - **Conta pessoal (@j_aecio_jr):** desligada do piloto por padrão, 1 post por dia, tom de fundador e sempre com Collab da conta da empresa do segmento.
   O Facebook pessoal não publica pela API: use a Página "Aécio Junior" ligada ao @j_aecio_jr (conta profissional de Criador).
 - Máximo de 5 hashtags por post (as que passarem são cortadas).
+
+### TikTok em todas as postagens
+- O piloto manda para o TikTok o Reel **e a arte** (a arte vira vídeo narrado). Liga/desliga por segmento e em
+  "Artes também no TikTok". A conta pessoal só vai se você ligar "Também no TikTok da empresa".
+- Teto de 15 vídeos por dia (regra do TikTok para posts pela API); o que passar fica com erro e sai no "Tentar de novo".
+
+### Conta Google PRO (Ajustes → Conta Google PRO)
+- Cole a chave do Gemini criada em aistudio.google.com/apikey com herupuassistencia@gmail.com (projeto **sem faturamento**).
+- Texto (roteiros, legendas, versões por conta) usa essa chave primeiro; se falhar, as IAs grátis de sempre.
+- Fundos novos com o modelo de imagem do Gemini (até N por dia). Se a chave grátis não tiver cota de imagem ("limit: 0"),
+  pausa sozinho por 24 h e usa Drive/modelos/Pexels, sem custo. Chave guardada em `dados/gemini-pro.json` (600).
+- Flow/Veo não tem API para os créditos do plano: gere no Flow, salve nas pastas do Drive (conectado com a conta PRO) e o piloto usa.
 Os dados ficam em `dados/` (fora do Git). Faça backup dessa pasta junto com o `.env`.
 
 ### Estratégia viral (aba ✦ Estratégia)

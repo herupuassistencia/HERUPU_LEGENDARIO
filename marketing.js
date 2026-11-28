@@ -33,7 +33,7 @@ const path = require("path");
 const crypto = require("crypto");
 const { PRODUTOS, PLAYBOOK, FORMATOS } = require("./estrategia");
 
-module.exports = function criarMarketing({ chamarCerebro, enviarJson, lerCorpo, TIPOS, falarMp3 }) {
+module.exports = function criarMarketing({ chamarCerebro: cerebroGratis, enviarJson, lerCorpo, TIPOS, falarMp3 }) {
   const DIR_DADOS = path.join(__dirname, "dados");
   const DIR_MIDIA = path.join(DIR_DADOS, "midia");
   const ARQ = path.join(DIR_DADOS, "marketing.json");
@@ -72,6 +72,12 @@ module.exports = function criarMarketing({ chamarCerebro, enviarJson, lerCorpo, 
   const contas = require("./contas-meta")({ DIR_DADOS, V, env, URL_PUBLICA });
   const metaPronta = () => contas.lista().some(contas.pronta);
   const G = (conta, ...a) => contas.graph(conta, ...a);
+  // conta Google PRO: a chave do Gemini dela é o primeiro cérebro do marketing; se falhar, as IAs grátis de sempre
+  const gpro = require("./gemini-pro")({ DIR_DADOS });
+  async function chamarCerebro(pedido) {
+    if (gpro.temChave()) { const r = await gpro.texto(pedido); if (r.ok) return r; }
+    return cerebroGratis(pedido);
+  }
   const IG = { ig: true };
 
   const CONTEXTO_PADRAO =
@@ -240,6 +246,9 @@ module.exports = function criarMarketing({ chamarCerebro, enviarJson, lerCorpo, 
       if (rede === "tiktok") {
         if (post.resultados.tiktok && post.resultados.tiktok.ok) continue; // já foi: nunca publica repetido
         try {
+          const teto = cfgP().tiktokPorDia || 15, dia = diaBR(Date.now());
+          const feitosHoje = db.posts.filter((q) => q !== post && q.resultados && q.resultados.tiktok && q.resultados.tiktok.ok && diaBR(Date.parse(q.resultados.tiktok.em)) === dia).length;
+          if (feitosHoje >= teto) throw new Error(`limite de ${teto} vídeos por dia no TikTok atingido (regra do TikTok para posts pela API). Sai amanhã se você tocar em Tentar de novo.`);
           const r = await PUBLICADORES.tiktok(post);
           post.resultados.tiktok = { ok: true, id: r.id, link: r.link, em: agora(), rede: "tiktok" };
           if (r.privado) post.resultados.tiktok.aviso = "saiu PRIVADO (app do TikTok ainda sem auditoria)";
@@ -951,6 +960,34 @@ module.exports = function criarMarketing({ chamarCerebro, enviarJson, lerCorpo, 
     salvar();
   }
 
+  // ------------------------------------------------------------ fundos novos com o Gemini da conta PRO (Nano Banana), sem texto
+  const CENAS_FUNDO = {
+    tecnicos: "técnico brasileiro de manutenção (eletricista ou refrigeração) trabalhando numa casa, uniforme azul, ferramentas, expressão confiante",
+    clientes: "família brasileira em casa aliviada depois de um conserto, celular na mão, sala iluminada",
+    solar: "telhado de casa no norte do Brasil (Macapá) com painéis solares sob sol forte, céu azul, vegetação amazônica ao fundo",
+    seguranca: "câmera de segurança instalada na fachada de uma casa brasileira moderna, fim de tarde, portão e muro",
+    programacao: "mesa de escritório moderna com notebook mostrando um painel de sistema com gráficos, ambiente de empresa, luz azulada",
+  };
+  async function fundoGemini(foco, p, proporcao) {
+    const g = db.config.gemini || {};
+    if (g.fundos === false || !gpro.imagemDisponivel().ok) return null;
+    if (gpro.estado().imagem.hoje >= (g.porDia || 4)) return null;
+    const ideia = p && (p.ideiaImagem || p.gancho) ? " Ideia do post: " + String(p.ideiaImagem || p.gancho).slice(0, 220) + "." : "";
+    const prompt = `Foto realista, formato vertical ${proporcao}, para servir de FUNDO de um post de rede social. Cena: ${CENAS_FUNDO[foco] || CENAS_FUNDO.tecnicos}.${ideia} ` +
+      "Pessoas brasileiras reais, luz natural, cores com azul e verde. Deixe a parte de cima mais limpa e escura para receber um título. " +
+      "PROIBIDO: qualquer texto, letra, número, placa legível, marca d'água, logotipo ou marca de empresa na imagem.";
+    const r = await gpro.imagem(prompt, proporcao);
+    if (!r) return null;
+    const tmp = path.join(DIR_MIDIA, "tmp-" + crypto.randomBytes(8).toString("hex") + (/png/.test(r.mime) ? ".png" : ".jpg"));
+    const arq = crypto.randomBytes(12).toString("hex") + ".jpg";
+    fs.writeFileSync(tmp, r.buffer);
+    try { await paraJpg(tmp, path.join(DIR_MIDIA, arq)); } finally { fs.rm(tmp, () => {}); }
+    const m = registrarModelo(arq, "Gemini PRO · " + (foco || "marca"), "imagem", foco, false);
+    m.origem = "gemini"; m.usos = 1; m.ultimoUso = new Date().toISOString(); salvar();
+    logPiloto(`fundo novo criado com o Gemini (${r.modelo}) para ${foco}.`);
+    return m;
+  }
+
   function receberModeloVideo(req, res) {
     const auth = autorizado(req);
     if (!auth.ok) return enviarJson(res, auth.status, { erro: auth.erro });
@@ -987,10 +1024,18 @@ module.exports = function criarMarketing({ chamarCerebro, enviarJson, lerCorpo, 
     tecnicos: { contas: ["@herupusistemas"], tiktok: true }, clientes: { contas: ["@herupusistemas"], tiktok: true }, programacao: { contas: ["@herupusistemas"], tiktok: true },
   };
   // conta pessoal do fundador: desligada por padrão, 1 post por dia, tom de fundador, sempre com Collab da empresa
-  const PESSOAL_PADRAO = { ligado: false, conta: "", hora: "20:00", formato: "reels", segmentos: SEGMENTOS_PILOTO.slice() };
+  const PESSOAL_PADRAO = { ligado: false, conta: "", hora: "20:00", formato: "reels", segmentos: SEGMENTOS_PILOTO.slice(), tiktok: false };
   db.config.piloto = Object.assign({}, PILOTO_PADRAO, db.config.piloto || {});
   db.config.piloto.rotas = Object.assign({}, ROTAS_PADRAO, db.config.piloto.rotas || {});
   db.config.piloto.pessoal = Object.assign({}, PESSOAL_PADRAO, db.config.piloto.pessoal || {});
+  // pedido do Aécio (nov/2026): TODAS as postagens também no TikTok (Reels e artes, que viram vídeo narrado). Feito uma vez.
+  if (!db.config.piloto.tiktokEmTudo) {
+    const pc = db.config.piloto;
+    if (!pc.redes.includes("tiktok")) pc.redes.push("tiktok");
+    for (const r of Object.values(pc.rotas)) r.tiktok = true;
+    pc.tiktokArtes = true; pc.tiktokEmTudo = new Date().toISOString();
+  }
+  if (typeof db.config.piloto.tiktokPorDia !== "number") db.config.piloto.tiktokPorDia = 15; // teto do TikTok para posts pela API
   // versão anterior (1 post por horário, foco fixo): passa para arte + Reel em rodízio dos segmentos
   if (!db.config.piloto.rodizio) Object.assign(db.config.piloto, { rodizio: PILOTO_PADRAO.rodizio, horarios: PILOTO_PADRAO.horarios });
   db.piloto = db.piloto || { tentativas: {}, log: [] };
@@ -1041,6 +1086,7 @@ module.exports = function criarMarketing({ chamarCerebro, enviarJson, lerCorpo, 
         const itens = formato === "ambos"
           ? [{ sufixo: "|reel", formato: "reels", min: 0 }, { sufixo: "|arte", formato: "imagem", min: 5, semTiktok: true }]
           : [{ sufixo: "", formato, min: 0 }];
+        if (c.tiktokArtes !== false) itens.forEach((it) => { it.semTiktok = false; }); // artes também vão para o TikTok (como vídeo)
         for (const it of itens) {
           const quando = new Date(Date.parse(isoBrasilia(dia, h.hora)) + it.min * 60e3).toISOString();
           if (Date.parse(quando) < Date.now() + 35 * 60e3) continue; // perto demais: não dá tempo de montar o Reel
@@ -1065,7 +1111,7 @@ module.exports = function criarMarketing({ chamarCerebro, enviarJson, lerCorpo, 
         // já tem post seu na conta pessoal nesse dia: respeita o limite de 1 por dia
         if (db.posts.some((p) => (p.contas || []).includes(cp.id) && p.status !== "rascunho" && diaBR(Date.parse(p.quando || p.atualizadoEm)) === dia)) continue;
         const foco = segs[Math.floor(Date.parse(dia) / 864e5) % segs.length];
-        vagas.push({ vaga, quando, formato: ["reels", "imagem", "carrossel"].includes(ps.formato) ? ps.formato : "reels", foco, pessoal: cp.id, semTiktok: true });
+        vagas.push({ vaga, quando, formato: ["reels", "imagem", "carrossel"].includes(ps.formato) ? ps.formato : "reels", foco, pessoal: cp.id, semTiktok: !ps.tiktok });
       }
     }
     return vagas.sort((a, b) => Date.parse(a.quando) - Date.parse(b.quando));
@@ -1083,8 +1129,8 @@ module.exports = function criarMarketing({ chamarCerebro, enviarJson, lerCorpo, 
     const p = postDoItem(x, v.quando, v.foco);
     p.origem = "piloto"; p.vaga = v.vaga;
     const rota = resolverRota(v.foco);
-    // TikTok continua com uma conta só, ligado ou desligado por segmento; a conta pessoal nunca vai para o TikTok da empresa
-    p.redes = cfgP().redes.filter((r) => PUBLICADORES[r] && !(r === "tiktok" && (v.semTiktok || !rota.tiktok)));
+    // TikTok: uma conta só, ligado ou desligado por segmento; a conta pessoal só vai se você ligar "também no TikTok"
+    p.redes = cfgP().redes.filter((r) => PUBLICADORES[r] && !(r === "tiktok" && (v.semTiktok || (!v.pessoal && !rota.tiktok))));
     if (!p.redes.length) p.redes = ["instagram"];
     const avisos = [];
     if (v.pessoal) {
@@ -1096,10 +1142,14 @@ module.exports = function criarMarketing({ chamarCerebro, enviarJson, lerCorpo, 
       if (rota.aviso) { avisos.push(rota.aviso); logPiloto(`${v.vaga}: aviso de conta — ${rota.aviso}`); }
     }
     if (!estudio) throw new Error("estúdio indisponível no servidor (ffmpeg)");
+    // fundo novo da conta Google PRO (Gemini), se houver cota; senão os modelos do Drive/painel
+    const novo = await fundoGemini(v.foco, p, v.formato === "reels" ? "9:16" : "4:5").catch(() => null);
     // mídia: modelos do Aécio como fundo, texto e narração sempre novos
     if (v.formato === "reels") {
+      let usouNovo = false;
       const cenas = cenasDe(p).map((c) => {
         if (/^app_/.test(c.tipo || "")) return c;
+        if (novo && !usouNovo) { usouNovo = true; return Object.assign({}, c, { modelo: { arquivo: novo.arquivo, inicio: 0 } }); }
         const m = escolherModelo("video", v.foco) || escolherModelo("imagem", v.foco);
         return m ? Object.assign({}, c, { modelo: { arquivo: m.arquivo, inicio: m.tipo === "video" ? Math.random() * 20 : 0 } }) : c;
       });
@@ -1110,9 +1160,9 @@ module.exports = function criarMarketing({ chamarCerebro, enviarJson, lerCorpo, 
     } else {
       const roteiro = roteiroDe(p);
       const slides = v.formato === "carrossel" ? Math.min(Math.max(roteiro.length, 3), 6) : 1;
-      if (slides === 1) await montarArte(p, (escolherModelo("imagem", v.foco) || {}).arquivo);
+      if (slides === 1) await montarArte(p, (novo || escolherModelo("imagem", v.foco) || {}).arquivo);
       else for (let i = 0; i < slides; i++) {
-        const m = escolherModelo("imagem", v.foco);
+        const m = i === 0 && novo ? novo : escolherModelo("imagem", v.foco);
         const d = { titulo: limparLinha(roteiro[i] || p.gancho), destaque: "", texto: "", chamada: i === slides - 1 ? chamadaDe(p) : "" };
         p.midias.push(m ? await estudio.arteModelo(m.arquivo, d) : await estudio.arte(d));
       }
@@ -1186,6 +1236,7 @@ module.exports = function criarMarketing({ chamarCerebro, enviarJson, lerCorpo, 
   function salvarPiloto(c) {
     const atual = cfgP();
     if (typeof c.ligado === "boolean") atual.ligado = c.ligado;
+    if (typeof c.tiktokArtes === "boolean") atual.tiktokArtes = c.tiktokArtes;
     if (c.aprovacao === "auto" || c.aprovacao === "revisar") atual.aprovacao = c.aprovacao;
     if (Array.isArray(c.redes)) { const r = c.redes.filter((x) => PUBLICADORES[x]); if (!r.length) throw new Error("Marque pelo menos uma rede."); atual.redes = r; }
     if (Array.isArray(c.horarios)) {
@@ -1221,6 +1272,7 @@ module.exports = function criarMarketing({ chamarCerebro, enviarJson, lerCorpo, 
       if (typeof c.pessoal.conta === "string") ps.conta = c.pessoal.conta;
       if (/^([01]\d|2[0-3]):[0-5]\d$/.test(c.pessoal.hora || "")) ps.hora = c.pessoal.hora;
       if (["reels", "imagem", "carrossel"].includes(c.pessoal.formato)) ps.formato = c.pessoal.formato;
+      if (typeof c.pessoal.tiktok === "boolean") ps.tiktok = c.pessoal.tiktok;
       if (Array.isArray(c.pessoal.segmentos)) ps.segmentos = c.pessoal.segmentos.filter((f) => SEGMENTOS_PILOTO.includes(f));
       if (ps.ligado) {
         const cp = contas.achar(ps.conta);
@@ -1244,6 +1296,7 @@ module.exports = function criarMarketing({ chamarCerebro, enviarJson, lerCorpo, 
     if (url === "/api/mkt/estado") {
       return enviarJson(res, 200, {
         meta: metaPronta(), contas: contas.lista().map(contas.publico),
+        gemini: Object.assign(gpro.estado(), { fundos: (db.config.gemini || {}).fundos !== false, porDia: (db.config.gemini || {}).porDia || 4 }),
         podeConectar: Boolean(env("META_APP_ID") && env("META_APP_SECRET")),
         temAppId: Boolean(env("META_APP_ID")),
         urlPublica: URL_PUBLICA(), config: Object.assign({}, db.config, { pexels: db.config.pexels ? "configurada" : "" }),
@@ -1362,6 +1415,23 @@ module.exports = function criarMarketing({ chamarCerebro, enviarJson, lerCorpo, 
     if (url === "/api/mkt/google/pasta") return enviarJson(res, 200, { pastas: await drive.adicionarPasta(corpo.link) });
     if (url === "/api/mkt/google/pasta-excluir") return enviarJson(res, 200, { pastas: drive.removerPasta(String(corpo.id || "")) });
     if (url === "/api/mkt/google/salvar") { db.config.salvarDrive = Boolean(corpo.ligado); salvar(); return enviarJson(res, 200, { ok: true }); }
+    // ---- conta Google PRO (Gemini)
+    if (url === "/api/mkt/gemini/chave") return enviarJson(res, 200, await gpro.salvarChave(corpo.chave));
+    if (url === "/api/mkt/gemini/remover") { gpro.remover(); return enviarJson(res, 200, gpro.estado()); }
+    if (url === "/api/mkt/gemini/config") {
+      db.config.gemini = Object.assign({}, db.config.gemini, typeof corpo.fundos === "boolean" ? { fundos: corpo.fundos } : {},
+        Number(corpo.porDia) >= 1 && Number(corpo.porDia) <= 20 ? { porDia: Math.round(Number(corpo.porDia)) } : {});
+      salvar(); return enviarJson(res, 200, { ok: true });
+    }
+    if (url === "/api/mkt/gemini/testar") {
+      if (!gpro.temChave()) return enviarJson(res, 400, { erro: "Cole primeiro a chave do Gemini da conta PRO." });
+      const t = await gpro.texto({ contents: [{ role: "user", parts: [{ text: "Responda só: ok" }] }] });
+      gpro.liberarImagem();
+      const foco = FOCOS[corpo.foco] ? corpo.foco : "solar";
+      const m = await fundoGemini(foco, null, "4:5").catch((e) => { console.log("[HERUPU] gemini teste:", e.message); return null; });
+      const e = gpro.estado();
+      return enviarJson(res, 200, { texto: t.ok ? "ok (" + t.modelo + ")" : "falhou: " + t.erro, imagem: m ? "ok" : "indisponível: " + (e.imagem.motivo || "sem cota"), modelo: m, estado: e });
+    }
     if (url === "/api/mkt/tiktok/chaves") { tiktok.salvarChaves(corpo); return enviarJson(res, 200, tiktok.estado()); }
     if (url === "/api/mkt/tiktok/iniciar") return enviarJson(res, 200, { url: tiktok.iniciar() });
     if (url === "/api/mkt/tiktok/desconectar") { tiktok.desconectar(); return enviarJson(res, 200, tiktok.estado()); }

@@ -81,18 +81,21 @@
         <button type="button" class="botao largo mkt-discreto" id="btnMaisHorario">+ HORÁRIO</button>
         <label>Segmentos do rodízio</label>
         <div class="mkt-redes" id="pilotoRodizio"></div>
-        <p class="nota">Em "Rodízio", cada horário pega o próximo segmento da lista; no dia seguinte a lista continua de onde parou. Em "Arte + Reel", o Reel sai no horário (Instagram, Facebook e TikTok) e a arte 5 minutos depois (Instagram e Facebook).</p>
+        <p class="nota">Em "Rodízio", cada horário pega o próximo segmento da lista; no dia seguinte a lista continua de onde parou. Em "Arte + Reel", o Reel sai no horário e a arte 5 minutos depois.</p>
+        <label class="linha-check"><input type="checkbox" id="pilotoTTArtes"> Artes também no TikTok (viram vídeo narrado com o Leão no fim)</label>
+        <p class="nota" id="pilotoTTNota">O TikTok aceita até 15 vídeos por dia pela API; o que passar disso fica com erro e sai no "Tentar de novo".</p>
         <h3 class="titulo-secao">ONDE CADA SEGMENTO PUBLICA</h3>
         <p class="nota">Marque em quais contas do Instagram/Facebook cada segmento sai. Se marcar mais de uma, cada conta recebe um texto diferente (o mesmo texto nunca sai em duas contas no mesmo dia). Conta marcada que ainda não está conectada cai na conta padrão, com aviso. O TikTok é uma conta só: ligue ou desligue por segmento.</p>
         <div id="pilotoRotas"></div>
         <h3 class="titulo-secao">CONTA PESSOAL</h3>
-        <p class="nota" id="pilotoPessoalNota">Desligada por padrão. Quando ligada: no máximo 1 post por dia, tom de fundador em primeira pessoa ("eu criei", bastidor) e sempre com convite de Collab para a conta da empresa do segmento. Nunca vai para o TikTok.</p>
+        <p class="nota" id="pilotoPessoalNota">Desligada por padrão. Quando ligada: no máximo 1 post por dia, tom de fundador em primeira pessoa ("eu criei", bastidor) e sempre com convite de Collab para a conta da empresa do segmento.</p>
         <div id="pilotoPessoal">
           <label class="linha-check"><input type="checkbox" id="pessoalLigado"> Publicar na conta pessoal pelo piloto</label>
           <div class="mkt-horario" style="display:grid;grid-template-columns:90px 1fr;gap:6px;margin:6px 0;align-items:center">
             <input type="time" id="pessoalHora" value="20:00">
             <select id="pessoalFormato"><option value="reels">Reel</option><option value="imagem">Arte</option><option value="carrossel">Carrossel</option></select>
           </div>
+          <label class="linha-check"><input type="checkbox" id="pessoalTiktok"> Também no TikTok da empresa</label>
           <label>Segmentos da conta pessoal (um por dia, em rodízio)</label>
           <div class="mkt-redes" id="pessoalSegmentos"></div>
         </div>
@@ -290,6 +293,23 @@
           <input id="segredoMeta" type="password" placeholder="Chave Secreta (32 caracteres)" autocomplete="off">
           <button type="button" class="botao largo" id="btnSegredo">SALVAR CHAVE SECRETA</button>
         </details>
+      </section>
+      <section class="painel">
+        <h2 class="titulo-secao">CONTA GOOGLE PRO (GEMINI)</h2>
+        <p class="nota" id="statusGemini">Verificando…</p>
+        <p class="nota">Com a chave do Gemini da conta <strong>herupuassistencia@gmail.com</strong>, o agente escreve roteiros e legendas primeiro com ela (se falhar, usa as IAs grátis de sempre) e tenta criar <strong>fundos novos</strong> com o modelo de imagem do Gemini. Se o Google não liberar cota de imagem para a chave, o agente pausa a imagem sozinho e usa o Drive/modelos, sem cobrar nada.</p>
+        <details class="avancado" id="blocoGemini">
+          <summary>Colar a chave do Gemini</summary>
+          <p class="nota">Entre em <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> logado com herupuassistencia@gmail.com → <strong>Criar chave de API</strong> num projeto <strong>sem faturamento</strong> (assim nunca gera cobrança) → copie e cole aqui.</p>
+          <input id="geminiChave" type="password" placeholder="AIza…" autocomplete="off">
+          <button type="button" class="botao largo" id="btnGeminiChave">SALVAR CHAVE</button>
+        </details>
+        <label class="linha-check"><input type="checkbox" id="geminiFundos"> Criar fundos novos com o Gemini no piloto</label>
+        <label for="geminiPorDia">Fundos novos por dia (no máximo)</label>
+        <select id="geminiPorDia"><option>2</option><option selected>4</option><option>6</option><option>8</option></select>
+        <button type="button" class="botao largo" id="btnGeminiTestar">TESTAR (texto + 1 fundo de energia solar)</button>
+        <button type="button" class="botao largo mkt-discreto" id="btnGeminiRemover" hidden>REMOVER CHAVE</button>
+        <p class="nota">Vídeos do Flow/Veo: os créditos do plano PRO só funcionam dentro do Flow (não há API). Gere no Flow com a conta PRO, salve nas pastas do Drive abaixo e o agente usa sozinho nos Reels.</p>
       </section>
       <section class="painel">
         <h2 class="titulo-secao">GOOGLE DRIVE</h2>

@@ -92,7 +92,7 @@
       c.appendChild(document.createTextNode("   "));
       c.appendChild(el("span", { classe: j.tiktok && j.tiktok.conectado ? "ok" : "falta", texto: j.tiktok && j.tiktok.conectado ? "● TikTok conectado" : "○ TikTok não conectado" }));
       if (!j.meta || !(j.tiktok && j.tiktok.conectado)) c.appendChild(el("span", { texto: "  · conecte em Ajustes" }));
-      desenharTiktok(j.tiktok || {}); desenharGoogle(j.google);
+      desenharTiktok(j.tiktok || {}); desenharGoogle(j.google); desenharGemini(j.gemini);
       estado.piloto = j.piloto; estado.modelos = j.modelos || [];
       desenharPiloto(); desenharModelos();
       $("cfgContexto").value = j.config.contexto || "";
@@ -248,7 +248,7 @@
     $("sugestaoIA").hidden = true; $("notaVideo").hidden = true;
     $("tituloEditor").textContent = "NOVO POST";
     $("tema").value = ""; $("legenda").value = ""; $("quando").value = "";
-    $("redeInstagram").checked = true; $("redeFacebook").checked = false; $("redeTiktok").checked = false;
+    $("redeInstagram").checked = true; $("redeFacebook").checked = true; $("redeTiktok").checked = true;
     estado.contasPost = null; $("collab").value = ""; desenharContasPost();
     $("ideiaImagem").hidden = true;
     $("formato").value = "imagem"; desenharRoteiro(null);
@@ -645,6 +645,8 @@
     $("pilotoIG").checked = c.redes.indexOf("instagram") >= 0;
     $("pilotoFB").checked = c.redes.indexOf("facebook") >= 0;
     $("pilotoTT").checked = c.redes.indexOf("tiktok") >= 0;
+    $("pilotoTTArtes").checked = c.tiktokArtes !== false;
+    $("pilotoTTNota").textContent = "O TikTok aceita até " + (c.tiktokPorDia || 15) + " vídeos por dia pela API; o que passar disso fica com erro e sai no \"Tentar de novo\".";
     var box = $("pilotoHorarios");
     if (!box.dataset.mexido) { box.textContent = ""; c.horarios.forEach(function (h) { box.appendChild(linhaHorario(h)); }); }
     var rbox = $("pilotoRodizio");
@@ -702,11 +704,11 @@
     }
     var ps = c.pessoal || {}, cp = pl.contaPessoal;
     $("pilotoPessoalNota").textContent = (cp ? "Conta: " + cp.apelido + " (@" + cp.instagram + "). " : "Nenhuma conta pessoal conectada ainda (Ajustes → Contas). ") +
-      "Desligada por padrão. Quando ligada: no máximo 1 post por dia, tom de fundador em primeira pessoa (\"eu criei\", bastidor) e sempre com convite de Collab para a conta da empresa do segmento. Nunca vai para o TikTok.";
+      "Desligada por padrão. Quando ligada: no máximo 1 post por dia, tom de fundador em primeira pessoa (\"eu criei\", bastidor) e sempre com convite de Collab para a conta da empresa do segmento.";
     var pbox = $("pilotoPessoal");
     if (!pbox.dataset.mexido) {
       $("pessoalLigado").checked = !!ps.ligado; $("pessoalLigado").disabled = !cp;
-      $("pessoalHora").value = ps.hora || "20:00"; $("pessoalFormato").value = ps.formato || "reels";
+      $("pessoalHora").value = ps.hora || "20:00"; $("pessoalFormato").value = ps.formato || "reels"; $("pessoalTiktok").checked = !!ps.tiktok;
       var sb = $("pessoalSegmentos"); sb.textContent = "";
       Object.keys(SEGMENTOS).forEach(function (k) {
         var cb = el("input", { type: "checkbox", value: k }); cb.checked = (ps.segmentos || []).indexOf(k) >= 0;
@@ -740,10 +742,10 @@
         tiktok: l.querySelector('input[data-tipo="tiktok"]').checked
       };
     });
-    var pessoal = { ligado: $("pessoalLigado").checked, hora: $("pessoalHora").value, formato: $("pessoalFormato").value,
+    var pessoal = { ligado: $("pessoalLigado").checked, tiktok: $("pessoalTiktok").checked, hora: $("pessoalHora").value, formato: $("pessoalFormato").value,
       conta: estado.piloto && estado.piloto.contaPessoal ? estado.piloto.contaPessoal.id : "",
       segmentos: Array.prototype.filter.call($("pessoalSegmentos").querySelectorAll("input"), function (x) { return x.checked; }).map(function (x) { return x.value; }) };
-    var corpo = { ligado: $("pilotoLigado").checked, aprovacao: $("pilotoAprovacao").value, redes: redes, horarios: horarios, rodizio: rodizio, pessoal: pessoal };
+    var corpo = { tiktokArtes: $("pilotoTTArtes").checked, ligado: $("pilotoLigado").checked, aprovacao: $("pilotoAprovacao").value, redes: redes, horarios: horarios, rodizio: rodizio, pessoal: pessoal };
     if (Object.keys(rotas).length) corpo.rotas = rotas;
     var volta = ocupado(e.target, "Salvando…");
     api("piloto", corpo).then(function (pl) {
@@ -862,6 +864,7 @@
     $("statusGoogle").textContent = gg.conectado
       ? "Conectado" + (gg.email ? " como " + gg.email : "") + ". " + (gg.sincronizando ? "Sincronizando agora…" : gg.ultimaSincronia ? "Última busca no Drive: " + dataBonita(gg.ultimaSincronia) + "." : "") + (gg.avisoSincronia ? " Aviso: " + gg.avisoSincronia : "")
       : (gg.chaves ? "Chaves salvas. Toque em Conectar Google Drive." : "Primeiro cole as chaves do Google (abaixo).");
+    if (gg.conectado && gg.email && !/^herupuassistencia@gmail\.com$/i.test(gg.email)) $("statusGoogle").textContent += " ⚠ Para usar o que você cria no Flow/Gemini da conta PRO, conecte com herupuassistencia@gmail.com.";
     $("btnConectarGoogle").hidden = !gg.chaves || gg.conectado;
     $("blocoGooglePastas").hidden = !gg.conectado;
     if (!gg.chaves) $("blocoGoogle").open = true;
@@ -900,6 +903,41 @@
   $("btnDesconectarGoogle").addEventListener("click", function (e) {
     if (!confirmarNoBotao(e.target, "Toque de novo para desconectar")) return;
     api("google/desconectar", {}).then(carregar).catch(function (err) { aviso(err.message); });
+  });
+
+  // ------------------------------------------------------------ conta Google PRO (Gemini)
+  function desenharGemini(g) {
+    if (!g) return;
+    var im = g.imagem || {};
+    $("statusGemini").textContent = !g.chave ? "Sem chave: o agente usa as IAs grátis de sempre." :
+      "Chave salva (…" + g.chaveFim + ")" + (g.modeloTexto ? " · texto com " + g.modeloTexto : "") + ". Fundos com imagem: " +
+      (im.disponivel ? "liberados" + (im.hoje ? " · " + im.hoje + " hoje" : "") : "pausados (" + (im.motivo || "sem cota") + ")" + (im.voltaEm ? ", tenta de novo em " + dataBonita(im.voltaEm) : "")) + ".";
+    $("blocoGemini").querySelector("summary").textContent = g.chave ? "Trocar a chave do Gemini" : "Colar a chave do Gemini";
+    if (!g.chave) $("blocoGemini").open = true;
+    $("btnGeminiRemover").hidden = !g.chave;
+    $("geminiFundos").checked = g.fundos !== false;
+    $("geminiPorDia").value = String(g.porDia || 4);
+  }
+  $("btnGeminiChave").addEventListener("click", function (e) {
+    var v = $("geminiChave").value.trim(); if (!v) { aviso("Cole a chave primeiro."); return; }
+    var volta = ocupado(e.target, "Conferindo com o Google…");
+    api("gemini/chave", { chave: v }).then(function () { $("geminiChave").value = ""; $("blocoGemini").open = false; aviso("✔ Chave do Gemini da conta PRO salva. Toque em TESTAR."); return carregar(); })
+      .catch(function (err) { aviso(err.message); }).then(volta);
+  });
+  function salvarGeminiCfg() { api("gemini/config", { fundos: $("geminiFundos").checked, porDia: Number($("geminiPorDia").value) }).catch(function (err) { aviso(err.message); }); }
+  $("geminiFundos").addEventListener("change", salvarGeminiCfg);
+  $("geminiPorDia").addEventListener("change", salvarGeminiCfg);
+  $("btnGeminiTestar").addEventListener("click", function (e) {
+    var volta = ocupado(e.target, "Testando (até 1 min)…");
+    api("gemini/testar", { foco: "solar" }).then(function (r) {
+      aviso("Texto: " + r.texto + " · Imagem: " + (r.imagem === "ok" ? "✔ fundo criado (está em Piloto → Meus modelos)" : r.imagem));
+      if (r.modelo) verArtes([r.modelo], 0);
+      return carregar();
+    }).catch(function (err) { aviso(err.message); }).then(volta);
+  });
+  $("btnGeminiRemover").addEventListener("click", function (e) {
+    if (!confirmarNoBotao(e.target, "Toque de novo para remover")) return;
+    api("gemini/remover", {}).then(carregar).catch(function (err) { aviso(err.message); });
   });
 
   // ------------------------------------------------------------ contas de Instagram/Facebook
