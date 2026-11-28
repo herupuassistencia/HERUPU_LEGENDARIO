@@ -106,7 +106,7 @@
   // ------------------------------------------------------------ abas
   function abrirAba(nome) {
     document.querySelectorAll(".mkt-abas button").forEach(function (b) { b.setAttribute("aria-selected", b.dataset.aba === nome ? "true" : "false"); });
-    ["posts", "piloto", "estrategia", "novo", "comentarios", "relatorio", "ajustes"].forEach(function (a) { $("aba-" + a).hidden = a !== nome; });
+    ["posts", "piloto", "criar", "estrategia", "novo", "comentarios", "relatorio", "ajustes"].forEach(function (a) { $("aba-" + a).hidden = a !== nome; });
     aviso("");
   }
   document.querySelectorAll(".mkt-abas button").forEach(function (b) {
@@ -185,6 +185,12 @@
         card.appendChild(linha);
       });
       if (p.problemas && p.problemas.length && p.status !== "publicado") card.appendChild(el("p", { classe: "problemas", texto: "Falta: " + p.problemas.join(", ") }));
+      if (p.precisaCriacao && p.status !== "publicado") card.appendChild(el("p", { classe: "problemas", texto: "✦ " + p.precisaCriacao }));
+      if (p.kit) {
+        var dk = el("details", { classe: "mkt-kit-post" }, [el("summary", { texto: "✦ Prompts para criar no Google + legendas" }), desenharItemKit(p.kit, {})]);
+        if (p.precisaCriacao && p.status !== "publicado") dk.open = true;
+        card.appendChild(dk);
+      }
       var acoes = el("div", { classe: "acoes" });
       if (p.aviso && p.status !== "publicado") card.appendChild(el("p", { classe: "problemas", texto: p.aviso }));
       if (p.origem === "piloto") card.querySelector(".topo-card span").appendChild(el("span", { classe: "selo selo-formato", texto: "🤖 piloto" }));
@@ -197,6 +203,10 @@
           if (confirmarNoBotao(e.target, "Toque de novo para publicar")) publicarAgora(p, e.target);
         } }));
         acoes.appendChild(el("button", { classe: "botao", type: "button", texto: "Editar", onclick: function () { editar(p); } }));
+        if (!p.kit) acoes.appendChild(el("button", { classe: "botao", type: "button", texto: "✦ Prompts p/ criar no Google", onclick: function (e) {
+          var v = ocupado(e.target, "Escrevendo os prompts…");
+          api("kit-post", { id: p.id }).then(function () { aviso("✔ Prompts prontos no card (toque em “Prompts para criar no Google”)."); return carregar(); }).catch(function (err) { aviso(err.message); }).then(v);
+        } }));
       }
       if (p.status === "aprovado") acoes.appendChild(el("button", { classe: "botao", type: "button", texto: "Tirar da agenda", onclick: function (e) { acao(p, "desaprovar", e.target); } }));
       if (p.status === "erro") acoes.appendChild(el("button", { classe: "botao principal", type: "button", texto: "Tentar de novo", onclick: function (e) { publicarAgora(p, e.target); } }));
@@ -904,6 +914,107 @@
     if (!confirmarNoBotao(e.target, "Toque de novo para desconectar")) return;
     api("google/desconectar", {}).then(carregar).catch(function (err) { aviso(err.message); });
   });
+
+  // ------------------------------------------------------------ kit de criação: prompts + legendas, tudo com copiar
+  function copiar(texto, botao) {
+    var feito = function () { var a = botao.dataset.rotulo || botao.textContent; botao.dataset.rotulo = a; botao.textContent = "Copiado ✔"; setTimeout(function () { botao.textContent = a; }, 1800); };
+    var reserva = function () {
+      var t = document.createElement("textarea"); t.value = texto; t.setAttribute("readonly", ""); t.style.position = "fixed"; t.style.top = "0"; t.style.opacity = "0";
+      document.body.appendChild(t); t.select(); t.setSelectionRange(0, texto.length);
+      var ok = false; try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+      t.remove(); if (ok) feito(); else aviso("Não consegui copiar sozinho: segure o texto e copie.");
+    };
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(texto).then(feito, reserva); else reserva();
+  }
+  function blocoCopia(rotulo, texto, extra) {
+    if (!texto) return null;
+    return el("div", { classe: "mkt-copia" }, [
+      el("div", { classe: "rotulo" }, [el("strong", { texto: rotulo }), extra ? el("span", { classe: "nota", texto: " " + extra }) : null]),
+      el("pre", { texto: texto }),
+      el("button", { classe: "botao", type: "button", texto: "Copiar", onclick: function (e) { copiar(texto, e.target); } })
+    ]);
+  }
+  var NOMES_FORM_KIT = { reels: "Reel", imagem: "Imagem", carrossel: "Carrossel" };
+  function textoTodoKit(it) {
+    var t = ["== " + (it.titulo || it.gancho) + " (" + (NOMES_FORM_KIT[it.formato] || it.formato) + ") =="];
+    if (it.gancho) t.push("Gancho: " + it.gancho);
+    (it.cenas || []).forEach(function (c, i) { t.push("\n[Flow · cena " + (i + 1) + "] " + c.prompt + (c.tela ? "\nTexto na tela: " + c.tela : "")); });
+    if (it.videoUnico) t.push("\n[Flow · vídeo único] " + it.videoUnico);
+    (it.imagens || []).forEach(function (im, i) { t.push("\n[Gemini · imagem " + (i + 1) + "] " + im.prompt + (im.texto ? "\nTítulo da arte: " + im.texto : "")); });
+    (it.legendas || []).forEach(function (l) { t.push("\n[Instagram " + (l.conta || "") + "]\n" + l.instagram + "\n\n[Facebook " + (l.conta || "") + "]\n" + l.facebook); });
+    if (it.tiktok) t.push("\n[TikTok]\n" + it.tiktok);
+    return t.join("\n");
+  }
+  function desenharItemKit(it, op) {
+    var box = el("article", { classe: "mkt-card mkt-kit" }, [
+      el("div", { classe: "topo-card" }, [
+        el("span", {}, [el("span", { classe: "selo selo-formato", texto: NOMES_FORM_KIT[it.formato] || it.formato }), it.objetivo ? el("span", { classe: "selo selo-formato", texto: it.objetivo }) : null]),
+        el("span", { classe: "quando", texto: (NOMES_FOCO[it.foco] || it.foco || "") + (it.horario ? " · postar " + it.horario : "") })
+      ]),
+      it.titulo ? el("strong", { texto: it.titulo }) : null,
+      it.gancho ? el("p", { classe: "gancho", texto: "Gancho: " + it.gancho }) : null
+    ]);
+    if ((it.cenas || []).length) {
+      box.appendChild(el("h4", { texto: "🎬 Vídeo no Google Flow / Veo · 9:16 · 8 s por cena" }));
+      box.appendChild(el("p", { classe: "nota", texto: "Gere cada cena no Flow, junte na ordem e ponha o texto de tela na edição (CapCut/Canva)." }));
+      it.cenas.forEach(function (c, i) { box.appendChild(blocoCopia("Cena " + (i + 1), c.prompt, (c.tela ? "· tela: “" + c.tela + "”" : "") + (c.fala ? " · fala: “" + c.fala + "”" : ""))); });
+      box.appendChild(el("button", { classe: "botao", type: "button", texto: "Copiar todas as cenas", onclick: function (e) {
+        copiar(it.cenas.map(function (c, i) { return "Cena " + (i + 1) + ": " + c.prompt; }).join("\n\n"), e.target);
+      } }));
+      box.appendChild(blocoCopia("Vídeo único (poucos créditos)", it.videoUnico));
+    }
+    if ((it.imagens || []).length) {
+      box.appendChild(el("h4", { texto: "🖼 Imagem no Gemini / Nano Banana · 4:5" }));
+      it.imagens.forEach(function (im, i) {
+        box.appendChild(blocoCopia(it.formato === "carrossel" ? "Slide " + (i + 1) : it.formato === "reels" ? "Capa do Reel" : "Imagem", im.prompt, im.texto ? "· título: “" + im.texto + "” (se a IA errar letras, corrija no Canva)" : ""));
+      });
+    }
+    box.appendChild(el("h4", { texto: "📝 Legendas prontas (até 5 hashtags)" }));
+    (it.legendas || []).forEach(function (l) {
+      box.appendChild(blocoCopia("Instagram " + (l.conta || ""), l.instagram));
+      box.appendChild(blocoCopia("Facebook " + (l.conta || ""), l.facebook));
+    });
+    box.appendChild(blocoCopia("TikTok", it.tiktok));
+    if ((it.hashtags || []).length) box.appendChild(blocoCopia("Só as hashtags", it.hashtags.join(" ")));
+    if (it.collab) box.appendChild(el("p", { classe: "nota", texto: "Collab: convide " + it.collab + " ao publicar." }));
+    if (it.dica) box.appendChild(el("p", { classe: "nota", texto: "Dica: " + it.dica }));
+    var acoes = el("div", { classe: "acoes" }, [el("button", { classe: "botao", type: "button", texto: "Copiar tudo", onclick: function (e) { copiar(textoTodoKit(it), e.target); } })]);
+    if (op.kitId) acoes.appendChild(el("button", { classe: "botao principal", type: "button", texto: "Já criei → anexar e agendar", onclick: function (e) {
+      var v = ocupado(e.target, "…");
+      api("kit-usar", { kit: op.kitId, item: it.id }).then(function (p) {
+        estado.posts.unshift(p); editar(p);
+        aviso("Rascunho criado com a legenda e as contas. Agora anexe " + (it.formato === "reels" ? "o vídeo" : it.formato === "carrossel" ? "as imagens" : "a imagem") + " que você criou e toque em Aprovar ou Colocar no piloto.");
+      }).catch(function (err) { aviso(err.message); }).then(v);
+    } }));
+    box.appendChild(acoes);
+    return box;
+  }
+  function desenharKits(kits) {
+    var box = $("listaKits"); box.textContent = "";
+    if (!kits.length) { box.appendChild(el("p", { classe: "nota", texto: "Nenhum kit ainda." })); return; }
+    kits.forEach(function (k) {
+      var d = el("details", {}, [el("summary", { texto: dataBonita(k.criadoEm) + " · " + k.itens.length + " ite" + (k.itens.length > 1 ? "ns" : "m") + ": " + k.itens.map(function (i) { return i.titulo || i.gancho; }).join(" / ").slice(0, 90) })]);
+      d.addEventListener("toggle", function () { if (d.open && d.children.length === 1) k.itens.forEach(function (it) { d.appendChild(desenharItemKit(it, { kitId: k.id })); }); });
+      box.appendChild(d);
+    });
+  }
+  function carregarKits() { return api("kits").then(function (j) { desenharKits(j.kits || []); }).catch(function (err) { aviso(err.message); }); }
+  function desenharKitConta() {
+    var sel = $("kitConta"), antes = sel.value; sel.textContent = "";
+    sel.appendChild(el("option", { value: "", texto: "Pelas rotas do segmento (Piloto)" }));
+    estado.contas.forEach(function (x) { var o = el("option", { value: x.id, texto: x.apelido + (x.instagram ? " (@" + x.instagram + ")" : "") }); if (x.id === antes) o.selected = true; sel.appendChild(o); });
+  }
+  $("btnKit").addEventListener("click", function (e) {
+    var volta = ocupado(e.target, "Escrevendo prompts e legendas (até 1 min)…");
+    var out = $("saidaKit"); out.textContent = "";
+    api("kit", { foco: $("kitFoco").value, formato: $("kitFormato").value, quantidade: Number($("kitQtd").value), conta: $("kitConta").value }).then(function (k) {
+      k.itens.forEach(function (it) { out.appendChild(desenharItemKit(it, { kitId: k.id })); });
+      aviso("✔ Kit pronto: copie os prompts no Flow/Gemini e as legendas nas redes.");
+      out.scrollIntoView({ behavior: "smooth" });
+      return carregarKits();
+    }).catch(function (err) { aviso(err.message); }).then(volta);
+  });
+  document.querySelector('[data-aba="criar"]').addEventListener("click", function () { desenharKitConta(); carregarKits(); });
 
   // ------------------------------------------------------------ conta Google PRO (Gemini)
   function desenharGemini(g) {

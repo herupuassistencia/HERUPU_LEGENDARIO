@@ -988,6 +988,107 @@ module.exports = function criarMarketing({ chamarCerebro: cerebroGratis, enviarJ
     return m;
   }
 
+  // ------------------------------------------------------------ KIT DE CRIAÇÃO: prompts para Flow/Veo e Gemini/Nano Banana + legendas prontas
+  // O agente não consegue usar os créditos do Google (Flow, Nano Banana do app): ele entrega o que colar lá e nas redes.
+  const LEAO_DESC = "Leão HERUPU (mascote da marca): leão humanoide realista, juba verde com detalhes de circuito, pelagem dourada, " +
+    "camisa polo azul com a logo HERUPU no peito, calça preta, postura confiante";
+  const NOMES_FOCO_KIT = { tecnicos: "Captar técnicos", clientes: "Captar clientes", solar: "Energia solar", seguranca: "Segurança eletrônica", programacao: "Programação de sistemas", sistemas: "HERUPU SISTEMAS", misto: "Marca em geral" };
+  db.kits = db.kits || [];
+  function tagsLimpas(lista, texto) {
+    const daLegenda = String(texto || "").match(/#[\p{L}\p{N}_]+/gu) || [];
+    return [].concat(lista || [], daLegenda).map((t) => "#" + String(t).replace(/^#+/, "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9_]/g, "").toLowerCase())
+      .filter((t, i, a) => t.length > 2 && a.indexOf(t) === i).slice(0, 5);
+  }
+  const semTags = (t) => String(t || "").replace(/(^|\s)#[\p{L}\p{N}_]+/gu, "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  const comTags = (t, tags) => (semTags(t) + (tags.length ? "\n\n" + tags.join(" ") : "")).slice(0, 2200);
+  function sistemaKit({ foco, pessoal, contaAlvo, empresaCollab }) {
+    return "Você é o diretor de criação e social media da HERUPU, especialista em conteúdo que viraliza no Instagram, Facebook e TikTok com alcance NACIONAL. " + ESTILO + "\n" +
+      "Contexto: " + db.config.contexto + "\n" + PRODUTOS + "\n" + PLAYBOOK + "\n" +
+      `Objetivo do segmento: ${FOCOS[foco] || FOCOS.tecnicos}. Conta onde vai sair: ${contaAlvo || "conta da empresa"}.\n` +
+      (pessoal ? TOM_PESSOAL + (empresaCollab ? ` Sugira convidar ${empresaCollab} como Collab.` : "") + "\n" : "") +
+      "Você NÃO cria a mídia: você escreve os PROMPTS para a pessoa colar nas ferramentas do Google e as LEGENDAS prontas para colar nas redes.\n" +
+      "VÍDEO (Google Flow / Veo): cada cena é UM clipe de 8 segundos, vertical 9:16, realista. O prompt de cada cena é completo e independente (a ferramenta não lembra da cena anterior): " +
+      "personagem, cenário brasileiro, ação, movimento de câmera, luz, clima. Se houver fala, escreva a frase exata entre aspas, em português do Brasil, voz masculina natural, dita uma vez. " +
+      "Não peça texto escrito na tela (o texto entra depois na edição). 3 a 5 cenas, gancho forte na cena 1, a última cena com o " + LEAO_DESC + " fazendo a chamada. " +
+      "Sempre que o Leão aparecer, descreva-o exatamente assim. Também escreva 'video_unico': um prompt só, de 8 s, que resume o Reel inteiro (para quem tem poucos créditos).\n" +
+      "IMAGEM (Gemini / Nano Banana / Whisk): formato 4:5 (1080x1350), estilo foto realista ou 3D de marca, cores azul e verde. TODA imagem tem o " + LEAO_DESC + " (em cena ou em destaque num canto). " +
+      "Inclua no prompt o título da arte entre aspas, em português, curto (até 6 palavras), em letras grandes e legíveis; e também devolva esse título em 'texto' (para corrigir no Canva se a IA errar letras). " +
+      "Reels: 1 imagem de CAPA. Imagem: 1. Carrossel: 3 a 6 (slide 1 = gancho, último = chamada).\n" +
+      "LEGENDAS: 'legenda_instagram' (gancho de até 10 palavras na 1ª linha, 3 a 5 linhas curtas de valor, chamada clara, 'link na bio' ou WhatsApp (96) 98415-3280); " +
+      "'legenda_facebook' (um pouco mais explicativa, com o link escrito por extenso quando houver); 'legenda_tiktok' (curta, 1 a 3 linhas, gancho + chamada). " +
+      "Coloque nas legendas, de forma natural, 2 ou 3 palavras-chave que o público digita na busca. Não limite a Macapá (só solar e segurança atendem em Macapá/Amapá: cite só na chamada). " +
+      "NÃO escreva hashtags dentro das legendas: devolva à parte em 'hashtags', EXATAMENTE 5 (2 amplas nacionais do nicho, 2 de nicho do serviço mostrado, 1 da marca #herupu), sem acento.\n" +
+      "Responda só com JSON: {\"itens\": [{\"titulo\": \"nome curto\", \"objetivo\": \"alcance|salvamento|conversao\", \"formato\": \"reels|imagem|carrossel\", \"horario\": \"melhor horário de Brasília, ex. 19:30\", " +
+      "\"gancho\": \"...\", \"cenas\": [{\"tela\": \"texto curto para pôr na edição\", \"fala\": \"...\", \"prompt\": \"prompt do Flow\"}], \"video_unico\": \"...\", " +
+      "\"imagens\": [{\"prompt\": \"prompt do Gemini\", \"texto\": \"título da arte\"}], \"legenda_instagram\": \"...\", \"legenda_facebook\": \"...\", \"legenda_tiktok\": \"...\", \"hashtags\": [\"#...\"], \"dica\": \"1 dica de edição/postagem\"}]}";
+  }
+  const novoIdKit = () => crypto.randomBytes(5).toString("hex");
+  // monta o kit: n itens do segmento, legendas para cada conta da rota (textos diferentes) e TikTok
+  async function kitCriacao({ foco, formato, quantidade, contaId, base }) {
+    const FORMS = ["reels", "imagem", "carrossel"];
+    const segs = SEGMENTOS_PILOTO;
+    const n = Math.min(Math.max(Number(quantidade) || 1, 1), 5);
+    const alvoFoco = (i) => foco === "rodizio" ? segs[(Math.floor(Date.now() / 864e5) + i) % segs.length] : (FOCOS[foco] ? foco : "tecnicos");
+    const alvoForm = (i) => formato === "misto" ? FORMS[i % 3] : (FORMS.includes(formato) ? formato : "reels");
+    const ja = (await historico().catch(() => [])).slice(0, 20).map((x) => x.texto)
+      .concat(db.kits.slice(0, 10).flatMap((k) => k.itens.map((i) => i.gancho)))
+      .map((t) => "- " + String(t || "").split("\n")[0].slice(0, 100)).filter((t) => t.length > 3).join("\n");
+    const itens = [];
+    // agrupa por segmento para cada chamada da IA ter um contexto só
+    const grupos = {};
+    for (let i = 0; i < n; i++) { const f = alvoFoco(i); (grupos[f] = grupos[f] || []).push(alvoForm(i)); }
+    for (const [f, forms] of Object.entries(grupos)) {
+      const contaEscolhida = contaId ? contas.achar(contaId) : null;
+      const ids = contaEscolhida ? [contaEscolhida.id] : resolverRota(f).contas;
+      const alvo = ids.map((i) => contas.achar(i)).filter(Boolean);
+      const pessoal = Boolean(contaEscolhida && contaEscolhida.tipo === "pessoal");
+      const empresa = pessoal ? contas.achar(resolverRota(f).contas[0]) : null;
+      const pedido = (base ? "POST JÁ EXISTENTE (mantenha o assunto, o gancho e a ideia; só escreva os prompts e melhore as legendas):\n" + base + "\n\n" : "") +
+        "Não repita gancho nem assunto destes (já publicados ou já sugeridos):\n" + (ja || "(nenhum)") + "\n\n" +
+        `Crie ${forms.length} ${forms.length > 1 ? "itens diferentes entre si" : "item"}, nestes formatos e nesta ordem: ${forms.join(", ")}.`;
+      const j = await iaJson(sistemaKit({ foco: f, pessoal, contaAlvo: alvo.map(arroba).join(" e ") || "conta da empresa", empresaCollab: empresa ? arroba(empresa) : "" }), pedido, 0.9);
+      const lista = [].concat(j.itens || j.posts || []).slice(0, forms.length);
+      if (!lista.length) throw new Error("A IA não devolveu o kit agora. Tente de novo em 1 minuto.");
+      for (let k = 0; k < lista.length; k++) {
+        const x = lista[k] || {}, form = FORMS.includes(x.formato) ? x.formato : forms[k];
+        const tags = tagsLimpas(x.hashtags, [x.legenda_instagram, x.legenda_facebook, x.legenda_tiktok].join(" "));
+        if (!tags.includes("#herupu") && tags.length) tags[tags.length - 1] = "#herupu";
+        const ig = comTags(x.legenda_instagram || x.legenda || "", tags);
+        const legendas = [];
+        for (const c of (alvo.length ? alvo : [null])) {
+          let texto = ig;
+          if (legendas.length && c) texto = await gerarVariante({ legenda: ig }, c, legendas.map((l) => l.instagram)).catch(() => ig);
+          legendas.push({ contaId: c ? c.id : "", conta: c ? arroba(c) : "", apelido: c ? c.apelido : "", instagram: limitarHashtags(texto),
+            facebook: legendas.length ? limitarHashtags(texto) : comTags(x.legenda_facebook || x.legenda_instagram || "", tags) });
+        }
+        itens.push({
+          id: novoIdKit(), foco: f, formato: form, titulo: String(x.titulo || "").slice(0, 80), objetivo: String(x.objetivo || ""), horario: String(x.horario || "").slice(0, 5),
+          gancho: String(x.gancho || "").slice(0, 200), dica: String(x.dica || "").slice(0, 300),
+          cenas: form === "reels" ? [].concat(x.cenas || []).slice(0, 6).map((c) => ({ tela: String(c.tela || "").slice(0, 90), fala: String(c.fala || "").slice(0, 300), prompt: String(c.prompt || c.flow || "").slice(0, 1500) })).filter((c) => c.prompt) : [],
+          videoUnico: form === "reels" ? String(x.video_unico || "").slice(0, 1500) : "",
+          imagens: [].concat(x.imagens || []).slice(0, form === "carrossel" ? 6 : 1).map((im) => ({ prompt: String(im.prompt || "").slice(0, 1500), texto: String(im.texto || "").slice(0, 80) })).filter((im) => im.prompt),
+          legendas, tiktok: comTags(x.legenda_tiktok || x.legenda_instagram || "", tags), hashtags: tags,
+          collab: pessoal && empresa ? arroba(empresa) : "", pessoal,
+        });
+      }
+    }
+    return itens;
+  }
+  function guardarKit(itens, origem) {
+    const k = { id: novoIdKit(), criadoEm: new Date().toISOString(), origem, itens };
+    db.kits.unshift(k); db.kits = db.kits.slice(0, 30); salvar();
+    return k;
+  }
+  // kit de um post que já existe (piloto sem mídia própria, ou pedido no card)
+  async function kitDoPost(p) {
+    const base = [p.gancho && "Gancho: " + p.gancho, p.tema && "Tema: " + p.tema, (p.roteiro || []).length && "Roteiro: " + p.roteiro.join(" | "), p.legenda && "Legenda atual: " + p.legenda]
+      .filter(Boolean).join("\n").slice(0, 2500);
+    const unicaConta = (p.contas || []).length === 1 ? p.contas[0] : "";
+    const [item] = await kitCriacao({ foco: p.foco || "tecnicos", formato: p.formato === "carrossel" || p.formato === "imagem" ? p.formato : "reels", quantidade: 1, contaId: unicaConta, base });
+    p.kit = item; p.atualizadoEm = new Date().toISOString(); salvar();
+    return item;
+  }
+
   function receberModeloVideo(req, res) {
     const auth = autorizado(req);
     if (!auth.ok) return enviarJson(res, auth.status, { erro: auth.erro });
@@ -1141,9 +1242,13 @@ module.exports = function criarMarketing({ chamarCerebro: cerebroGratis, enviarJ
       p.contas = rota.contas;
       if (rota.aviso) { avisos.push(rota.aviso); logPiloto(`${v.vaga}: aviso de conta — ${rota.aviso}`); }
     }
-    if (!estudio) throw new Error("estúdio indisponível no servidor (ffmpeg)");
     // fundo novo da conta Google PRO (Gemini), se houver cota; senão os modelos do Drive/painel
     const novo = await fundoGemini(v.foco, p, v.formato === "reels" ? "9:16" : "4:5").catch(() => null);
+    // fundo próprio = Gemini novo ou modelo do próprio segmento; sem isso o post sai com fundo genérico e ganha o kit de prompts
+    const fundoProprio = Boolean(novo) || db.modelos.some((m) => m.foco === v.foco && fs.existsSync(path.join(DIR_MIDIA, m.arquivo)));
+    let falhaMidia = "";
+    try {
+    if (!estudio) throw new Error("estúdio indisponível no servidor (ffmpeg)");
     // mídia: modelos do Aécio como fundo, texto e narração sempre novos
     if (v.formato === "reels") {
       let usouNovo = false;
@@ -1177,11 +1282,18 @@ module.exports = function criarMarketing({ chamarCerebro: cerebroGratis, enviarJ
         await montarReel(p, { cenas, soTiktok: true });
       }
     }
+    } catch (e) { falhaMidia = e.message; } // não conseguiu montar a mídia: o post fica como rascunho com os prompts para criar no Google
+    if (falhaMidia || !fundoProprio) {
+      p.precisaCriacao = falhaMidia ? "O agente não conseguiu montar a mídia (" + falhaMidia + "). Crie no Google com os prompts abaixo e anexe em Editar."
+        : "Sem fundo próprio deste segmento: a mídia usou fundo genérico. Para ficar melhor, crie no Google com os prompts abaixo e troque em Editar.";
+      await kitDoPost(p).catch((e) => console.log("[HERUPU] kit do piloto:", e.message));
+    }
     p.legenda = limitarHashtags(p.legenda);
     if (p.redes.some(redeMeta) && p.contas.length > 1) await prepararLegendas(p).catch(() => {});
     const prob = problemasDoPost(p).filter((t) => !/story/.test(t));
     const rep = await repeticoes(p, "aprovar").catch(() => "");
     p.status = cfgP().aprovacao === "auto" && !prob.length && !rep ? "aprovado" : "rascunho";
+    if (falhaMidia) prob.push("sem mídia: crie com os prompts do card");
     if (prob.length || rep) avisos.unshift(rep || prob.join(", "));
     if (avisos.length) p.aviso = "Piloto: " + avisos.join(" · ");
     db.posts.push(p); salvar();
@@ -1415,6 +1527,30 @@ module.exports = function criarMarketing({ chamarCerebro: cerebroGratis, enviarJ
     if (url === "/api/mkt/google/pasta") return enviarJson(res, 200, { pastas: await drive.adicionarPasta(corpo.link) });
     if (url === "/api/mkt/google/pasta-excluir") return enviarJson(res, 200, { pastas: drive.removerPasta(String(corpo.id || "")) });
     if (url === "/api/mkt/google/salvar") { db.config.salvarDrive = Boolean(corpo.ligado); salvar(); return enviarJson(res, 200, { ok: true }); }
+    // ---- kit de criação (prompts + legendas para copiar e colar)
+    if (url === "/api/mkt/kit") {
+      const itens = await kitCriacao({ foco: String(corpo.foco || "rodizio"), formato: String(corpo.formato || "reels"), quantidade: corpo.quantidade, contaId: String(corpo.conta || "") });
+      return enviarJson(res, 200, guardarKit(itens, "painel"));
+    }
+    if (url === "/api/mkt/kits") return enviarJson(res, 200, { kits: db.kits });
+    if (url === "/api/mkt/kit-excluir") { db.kits = db.kits.filter((k) => k.id !== String(corpo.id || "")); salvar(); return enviarJson(res, 200, { ok: true }); }
+    if (url === "/api/mkt/kit-post") {
+      const p = acharPost(String(corpo.id || ""));
+      if (!p) return enviarJson(res, 404, { erro: "Post não encontrado." });
+      return enviarJson(res, 200, await kitDoPost(p));
+    }
+    // "Já criei": vira rascunho com legenda, contas, segmento e formato; a pessoa anexa a mídia criada no Google
+    if (url === "/api/mkt/kit-usar") {
+      const k = db.kits.find((x) => x.id === String(corpo.kit || ""));
+      const it = k && k.itens.find((x) => x.id === String(corpo.item || ""));
+      if (!it) return enviarJson(res, 404, { erro: "Esse item do kit não existe mais." });
+      const ids = it.legendas.map((l) => l.contaId).filter((id) => contas.achar(id));
+      const p = limparPost({ tema: it.titulo || it.gancho, legenda: (it.legendas[0] || {}).instagram || it.tiktok, redes: ["instagram", "facebook", "tiktok"], contas: ids, collab: it.collab || [], formato: it.formato, quando: null });
+      p.foco = it.foco; p.gancho = it.gancho; p.origem = "kit"; p.kit = it;
+      p.legendas = {}; it.legendas.slice(1).forEach((l) => { if (l.contaId && ids.includes(l.contaId)) p.legendas[l.contaId] = l.instagram; });
+      db.posts.push(p); salvar();
+      return enviarJson(res, 200, Object.assign({}, p, { problemas: problemasDoPost(p) }));
+    }
     // ---- conta Google PRO (Gemini)
     if (url === "/api/mkt/gemini/chave") return enviarJson(res, 200, await gpro.salvarChave(corpo.chave));
     if (url === "/api/mkt/gemini/remover") { gpro.remover(); return enviarJson(res, 200, gpro.estado()); }

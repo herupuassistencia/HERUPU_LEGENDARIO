@@ -81,6 +81,15 @@ Configuração no `.env`: `MKT_SENHA` e `META_APP_ID` (a Chave Secreta da Meta p
   "Artes também no TikTok". A conta pessoal só vai se você ligar "Também no TikTok da empresa".
 - Teto de 15 vídeos por dia (regra do TikTok para posts pela API); o que passar fica com erro e sai no "Tentar de novo".
 
+### Kit de criação (aba ✦ Criar) — copiar e colar
+- Escolha segmento, formato (Reel, imagem, carrossel ou misturado), conta e quantidade. O agente entrega:
+  prompts do **Google Flow / Veo** por cena (9:16, 8 s, Leão sempre descrito igual) + "vídeo único" para poucos créditos,
+  prompts do **Gemini / Nano Banana** (4:5, com o Leão e o título da arte), e as legendas prontas de **Instagram e Facebook
+  de cada conta** (textos diferentes) e do **TikTok**, sempre com 5 hashtags (incluindo #herupu). Tudo com botão Copiar.
+- **Já criei → anexar e agendar:** vira rascunho com legenda, contas e TikTok; é só anexar a mídia criada no Google.
+- Quando o piloto não consegue criar (estúdio falhou ou não há fundo próprio do segmento), o post já vem com esse kit no card
+  ("✦ Prompts para criar no Google"). Em qualquer post dá para pedir o kit no botão "✦ Prompts p/ criar no Google".
+
 ### Conta Google PRO (Ajustes → Conta Google PRO)
 - Cole a chave do Gemini criada em aistudio.google.com/apikey com herupuassistencia@gmail.com (projeto **sem faturamento**).
 - Texto (roteiros, legendas, versões por conta) usa essa chave primeiro; se falhar, as IAs grátis de sempre.
