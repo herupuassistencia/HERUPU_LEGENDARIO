@@ -76,6 +76,10 @@ Configuração no `.env`: `MKT_SENHA` e `META_APP_ID` (a Chave Secreta da Meta p
   O Facebook pessoal não publica pela API: use a Página "Aécio Junior" ligada ao @j_aecio_jr (conta profissional de Criador).
 - Máximo de 5 hashtags por post (as que passarem são cortadas).
 
+### Vídeos reais grátis nos Reels
+- O Pexels pausou chaves novas: use a chave grátis do **Pixabay** (Ajustes → Chave do Pixabay; pegue em pixabay.com/api/docs logado).
+  Se houver chave antiga do Pexels, ela é tentada primeiro.
+
 ### TikTok em todas as postagens
 - O piloto manda para o TikTok o Reel **e a arte** (a arte vira vídeo narrado). Liga/desliga por segmento e em
   "Artes também no TikTok". A conta pessoal só vai se você ligar "Também no TikTok da empresa".

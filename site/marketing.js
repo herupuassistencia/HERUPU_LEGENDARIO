@@ -98,7 +98,8 @@
       $("cfgContexto").value = j.config.contexto || "";
       $("cfgKit").value = j.config.kit || "";
       $("cfgAuto").checked = !!j.config.autoResponder;
-      $("cfgPexels").placeholder = j.config.pexels ? "Chave configurada ✔ (cole outra para trocar)" : "Cole a chave do Pexels";
+      $("cfgPexels").placeholder = j.config.pexels ? "Chave configurada ✔ (cole outra para trocar)" : "Cole a chave do Pexels (se tiver)";
+      $("cfgPixabay").placeholder = j.config.pixabay ? "Chave configurada ✔ (cole outra para trocar)" : "Cole a chave do Pixabay";
       desenharPosts();
     });
   }
@@ -531,8 +532,8 @@
   // ------------------------------------------------------------ ajustes
   $("btnSalvarCfg").addEventListener("click", function (e) {
     var volta = ocupado(e.target, "Salvando…");
-    api("config", { contexto: $("cfgContexto").value, kit: $("cfgKit").value, autoResponder: $("cfgAuto").checked, pexels: $("cfgPexels").value })
-      .then(function () { $("cfgPexels").value = ""; aviso("Ajustes salvos."); return carregar(); }).catch(function (err) { aviso(err.message); }).then(volta);
+    api("config", { contexto: $("cfgContexto").value, kit: $("cfgKit").value, autoResponder: $("cfgAuto").checked, pexels: $("cfgPexels").value, pixabay: $("cfgPixabay").value })
+      .then(function () { $("cfgPexels").value = ""; $("cfgPixabay").value = ""; aviso("Ajustes salvos."); return carregar(); }).catch(function (err) { aviso(err.message); }).then(volta);
   });
 
   // ------------------------------------------------------------ estratégia

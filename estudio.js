@@ -54,6 +54,27 @@ function svgSobreposicao({ tela, chamada, cena }) {
   <image href="${LEAO}" x="60" y="70" width="96" height="96" clip-path="url(#r)"/><text x="180" y="132" class="m">HERUPU</text>
   ${txt}${cta}</svg>`;
 }
+// bancos gratuitos: Pexels (se tiver chave antiga) e Pixabay. "chaves" pode ser a chave do Pexels (texto) ou { pexels, pixabay }.
+async function buscarBanco(busca, chaves, pasta, i) {
+  const c = typeof chaves === "string" ? { pexels: chaves } : (chaves || {});
+  return (await buscarPexels(busca, c.pexels, pasta, i)) || (await buscarPixabay(busca, c.pixabay, pasta, i));
+}
+// Pixabay (pixabay.com/api/docs): vídeo vertical primeiro, depois qualquer vídeo (o reel corta em 9:16), depois foto vertical
+async function buscarPixabay(busca, chave, pasta, i) {
+  if (!chave || !busca) return null;
+  try {
+    const v = await (await fetch("https://pixabay.com/api/videos/?" + new URLSearchParams({ key: chave, q: busca.slice(0, 100), per_page: "12", safesearch: "true" }), { signal: AbortSignal.timeout(15000) })).json();
+    const cand = (v.hits || []).map((h) => ["large", "medium", "small"].map((t) => h.videos && h.videos[t]).find((x) => x && x.url && x.height >= 720) || null).filter(Boolean);
+    const verticais = cand.filter((x) => x.height >= x.width);
+    const lista = verticais.length ? verticais : cand;
+    const usar = lista[Math.floor(Math.random() * Math.min(3, lista.length))];
+    if (usar) { const arq = path.join(pasta, `b${i}.mp4`); fs.writeFileSync(arq, Buffer.from(await (await fetch(usar.url, { signal: AbortSignal.timeout(60000) })).arrayBuffer())); return { tipo: "video", arq }; }
+    const f = await (await fetch("https://pixabay.com/api/?" + new URLSearchParams({ key: chave, q: busca.slice(0, 100), image_type: "photo", orientation: "vertical", per_page: "5", safesearch: "true" }), { signal: AbortSignal.timeout(15000) })).json();
+    const foto = (f.hits || [])[0];
+    if (foto) { const arq = path.join(pasta, `b${i}.jpg`); fs.writeFileSync(arq, Buffer.from(await (await fetch(foto.largeImageURL || foto.webformatURL, { signal: AbortSignal.timeout(30000) })).arrayBuffer())); return { tipo: "foto", arq }; }
+  } catch (e) { console.log("[HERUPU] pixabay:", e.message); }
+  return null;
+}
 // banco gratuito Pexels: vídeo vertical (ou foto) que combina com a cena
 async function buscarPexels(busca, chave, pasta, i) {
   if (!chave || !busca) return null;
@@ -217,7 +238,7 @@ module.exports = function criarEstudio({ DIR_MIDIA, falarMp3 }) {
       const ehApp = /^app_/.test(c.tipo || "");
       const doModelo = !ehApp && c.modelo && fs.existsSync(path.join(DIR_MIDIA, c.modelo.arquivo))
         ? { tipo: /\.mp4$/.test(c.modelo.arquivo) ? "video" : "foto", arq: path.join(DIR_MIDIA, c.modelo.arquivo), inicio: Number(c.modelo.inicio) || 0 } : null;
-      const fundo = ehApp ? null : doModelo || await buscarPexels(c.busca || "", chavePexels, d, i);
+      const fundo = ehApp ? null : doModelo || await buscarBanco(c.busca || "", chavePexels, d, i);
       if (ehApp) fs.writeFileSync(img, png(svgApp(c)));
       else if (fundo) fs.writeFileSync(img, png(svgSobreposicao({ tela: c.tela, chamada: ult ? chamada : "" })));
       else fs.writeFileSync(img, png(svgArte({ titulo: c.tela, destaque: c.destaque || "", texto: "", chamada: ult ? chamada : "", largura: 1080, altura: 1920, cena: `${i + 1}/${cenas.length}` })));

@@ -869,7 +869,7 @@ module.exports = function criarMarketing({ chamarCerebro: cerebroGratis, enviarJ
   async function montarReel(p, opcoes = {}) {
     const cenas = opcoes.cenas || cenasDe(p);
     const v = await estudio.reel(cenas, p.foco === "clientes" ? "Peça pelo app HERUPU" : chamadaDe(p),
-      db.config.pexels || env("PEXELS_KEY"), ASSINATURAS[p.foco] || "Seja o primeiro da sua cidade");
+      { pexels: db.config.pexels || env("PEXELS_KEY"), pixabay: db.config.pixabay || env("PIXABAY_KEY") }, ASSINATURAS[p.foco] || "Seja o primeiro da sua cidade");
     if (opcoes.soTiktok) { p.videoTiktok = v; return v; }
     p.video = v; p.formato = "reels";
     return v;
@@ -1411,7 +1411,7 @@ module.exports = function criarMarketing({ chamarCerebro: cerebroGratis, enviarJ
         gemini: Object.assign(gpro.estado(), { fundos: (db.config.gemini || {}).fundos !== false, porDia: (db.config.gemini || {}).porDia || 4 }),
         podeConectar: Boolean(env("META_APP_ID") && env("META_APP_SECRET")),
         temAppId: Boolean(env("META_APP_ID")),
-        urlPublica: URL_PUBLICA(), config: Object.assign({}, db.config, { pexels: db.config.pexels ? "configurada" : "" }),
+        urlPublica: URL_PUBLICA(), config: Object.assign({}, db.config, { pexels: db.config.pexels ? "configurada" : "", pixabay: db.config.pixabay || env("PIXABAY_KEY") ? "configurada" : "" }),
         tiktok: tiktok.estado(), piloto: estadoPiloto(), modelos: db.modelos, google: Object.assign(drive.estado(), { sincronizando, salvarDrive: db.config.salvarDrive !== false }),
         posts: db.posts.slice().sort((a, b) => Date.parse(b.atualizadoEm) - Date.parse(a.atualizadoEm)).slice(0, 200)
           .map((p) => Object.assign({}, p, { problemas: problemasDoPost(p) })),
@@ -1615,8 +1615,15 @@ module.exports = function criarMarketing({ chamarCerebro: cerebroGratis, enviarJ
       if (typeof corpo.kit === "string") db.config.kit = corpo.kit.slice(0, 4000) || KIT_PADRAO;
       if (typeof corpo.autoResponder === "boolean") db.config.autoResponder = corpo.autoResponder;
       if (typeof corpo.pexels === "string" && corpo.pexels.trim()) db.config.pexels = corpo.pexels.trim().slice(0, 100);
+      if (typeof corpo.pixabay === "string" && corpo.pixabay.trim()) {
+        const k = corpo.pixabay.replace(/[\s"'`]+/g, "");
+        if (!/^[0-9]+-[0-9a-f]{20,40}$/i.test(k)) throw new Error("Essa não parece a chave do Pixabay (é um número, um traço e letras, ex.: 12345678-abc123…). Copie em pixabay.com/api/docs, no campo key.");
+        const t = await fetch("https://pixabay.com/api/videos/?" + new URLSearchParams({ key: k, q: "solar panel", per_page: "3" }), { signal: AbortSignal.timeout(15000) }).catch(() => null);
+        if (!t || !t.ok) throw new Error("O Pixabay recusou essa chave" + (t ? " (" + t.status + ")" : "") + ". Confira se copiou inteira.");
+        db.config.pixabay = k;
+      }
       salvar();
-      return enviarJson(res, 200, Object.assign({}, db.config, { pexels: db.config.pexels ? "configurada" : "" }));
+      return enviarJson(res, 200, Object.assign({}, db.config, { pexels: db.config.pexels ? "configurada" : "", pixabay: db.config.pixabay ? "configurada" : "" }));
     }
     return enviarJson(res, 404, { erro: "rota de marketing desconhecida" });
   }
