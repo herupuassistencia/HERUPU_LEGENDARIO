@@ -98,3 +98,8 @@
 .mkt-copia pre { white-space: pre-wrap; word-break: break-word; font: inherit; font-size: 13px; margin: 0 0 6px; max-height: 220px; overflow: auto; color: var(--registro); }
 .mkt-copia .botao { padding: 6px 12px; font-size: 13px; min-height: 0; }
 .mkt-kit-post { margin: 8px 0; }
+.mkt-passos { padding-left: 20px; }
+.mkt-passos li { margin: 8px 0; }
+.mkt-passos a { color: var(--azul-vivo); }
+.mkt-passos code { word-break: break-all; }
+.mkt-passos .botao { padding: 4px 10px; font-size: 12px; min-height: 0; margin-left: 4px; }

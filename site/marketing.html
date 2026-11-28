@@ -361,7 +361,17 @@
         </div>
         <details class="avancado" id="blocoGoogle">
           <summary>Chaves do Google (cliente OAuth)</summary>
-          <p class="nota">No Google Cloud: APIs e serviços → Credenciais → ID do cliente OAuth (Aplicativo da Web). URI de redirecionamento: <code id="redirGoogle"></code></p>
+          <p class="nota">Faça logado com <strong>herupuassistencia@gmail.com</strong> (os links já abrem nessa conta). São 5 passos, uma vez só:</p>
+          <ol class="nota mkt-passos">
+            <li><a href="https://console.cloud.google.com/projectcreate?authuser=herupuassistencia@gmail.com" target="_blank" rel="noopener">Criar um projeto</a> (nome: HERUPU Marketing). Se já tiver um projeto, pule e só confira se ele está selecionado no topo.</li>
+            <li><a href="https://console.cloud.google.com/apis/library/drive.googleapis.com?authuser=herupuassistencia@gmail.com" target="_blank" rel="noopener">Ativar a Google Drive API</a>: toque em <strong>Ativar</strong>.</li>
+            <li><a href="https://console.cloud.google.com/auth/overview?authuser=herupuassistencia@gmail.com" target="_blank" rel="noopener">Tela de consentimento (Google Auth Platform)</a>: <strong>Começar</strong> → nome do app "HERUPU Marketing", e-mail herupuassistencia@gmail.com → público <strong>Externo</strong> → concluir.
+              Depois, em <a href="https://console.cloud.google.com/auth/audience?authuser=herupuassistencia@gmail.com" target="_blank" rel="noopener">Público-alvo</a>, toque em <strong>Publicar app</strong> (em produção). Se deixar "em teste", o Google desconecta o Drive a cada 7 dias.</li>
+            <li><a href="https://console.cloud.google.com/auth/clients/create?authuser=herupuassistencia@gmail.com" target="_blank" rel="noopener">Criar o cliente OAuth</a>: tipo <strong>Aplicativo da Web</strong> → em "URIs de redirecionamento autorizados" toque em <strong>+ Adicionar URI</strong> e cole:
+              <code id="redirGoogle"></code> <button type="button" class="botao" id="btnCopiarRedirGoogle">Copiar</button> → <strong>Criar</strong>.</li>
+            <li>Na janela que abre, copie o <strong>ID do cliente</strong> e a <strong>Chave secreta do cliente</strong> e cole abaixo. (Perdeu a janela? Abra <a href="https://console.cloud.google.com/auth/clients?authuser=herupuassistencia@gmail.com" target="_blank" rel="noopener">Clientes</a>, toque no cliente criado e copie de lá.)</li>
+          </ol>
+          <p class="nota">Ao conectar, o Google vai mostrar "O Google não verificou este app": toque em <strong>Avançado → Acessar HERUPU Marketing (não seguro)</strong>. É o seu próprio app, isso é normal.</p>
           <input id="gId" type="text" placeholder="Client ID (…apps.googleusercontent.com)" autocomplete="off">
           <input id="gSegredo" type="password" placeholder="Client Secret" autocomplete="off">
           <button type="button" class="botao largo" id="btnChavesGoogle">SALVAR CHAVES DO GOOGLE</button>

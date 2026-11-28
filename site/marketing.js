@@ -888,6 +888,7 @@
         } })]));
     });
   }
+  $("btnCopiarRedirGoogle").addEventListener("click", function (e) { copiar($("redirGoogle").textContent, e.target); });
   $("btnChavesGoogle").addEventListener("click", function (e) {
     var volta = ocupado(e.target, "Salvando…");
     api("google/chaves", { clientId: $("gId").value, clientSecret: $("gSegredo").value }).then(function () {
