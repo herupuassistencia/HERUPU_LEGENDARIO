@@ -1648,6 +1648,8 @@ module.exports = function criarMarketing({ chamarCerebro: cerebroGratis, enviarJ
         return t ? enviarJson(res, 200, t) : enviarJson(res, 404, { erro: "Edição não encontrada." });
       }
       if (url === "/api/mkt/editor/refazer") return enviarJson(res, 200, editor.refazer(String(corpo.id || ""), corpo.comandos, corpo.opcoes));
+      if (url === "/api/mkt/editor/gerar") return enviarJson(res, 200, editor.gerar(corpo.tema, corpo.segundos, corpo.comandos, corpo.opcoes));
+      if (url === "/api/mkt/editor/sugerir") return enviarJson(res, 200, { temas: await editor.sugerirTemas(corpo.foco) });
       if (url === "/api/mkt/editor/trilha-excluir") return enviarJson(res, 200, { trilhas: editor.excluirTrilha(corpo.nome) });
     }
     return enviarJson(res, 404, { erro: "rota de marketing desconhecida" });
@@ -1672,7 +1674,8 @@ module.exports = function criarMarketing({ chamarCerebro: cerebroGratis, enviarJ
   }
   // editor de vídeo IA: corta pausas, legenda palavra por palavra, zoom, trilha, /animar e Leão HERUPU
   let editor = null;
-  try { editor = require("./editor")({ DIR_DADOS, DIR_MIDIA, iaJson }); } catch (e) { console.log("[HERUPU] editor indisponível:", e.message); }
+  try { editor = require("./editor")({ DIR_DADOS, DIR_MIDIA, iaJson, falarMp3, buscarBanco: estudio && estudio.buscarBanco,
+    chavesBanco: () => ({ pexels: db.config.pexels || env("PEXELS_KEY"), pixabay: db.config.pixabay || env("PIXABAY_KEY") }), contexto: () => db.config.contexto || CONTEXTO_PADRAO }); } catch (e) { console.log("[HERUPU] editor indisponível:", e.message); }
   function rotaEditorArquivo(req, res, tipo) {
     const auth = autorizado(req);
     if (!auth.ok) { req.resume(); return enviarJson(res, auth.status, { erro: auth.erro }); }

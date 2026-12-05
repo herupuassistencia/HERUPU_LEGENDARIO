@@ -1194,7 +1194,8 @@
       if ($("edVideo").getAttribute("src") !== t.video.url) $("edVideo").src = t.video.url;
       $("edBaixar").href = t.video.url;
       $("edResumo").textContent = "Pronto: de " + edSegundos(t.duracaoBruto || 0) + " para " + edSegundos(t.duracaoFinal || 0) +
-        (t.cortes ? " · " + t.cortes + " cortes" : "") + (t.gancho ? " · gancho: " + t.gancho : "") + ((t.avisos || []).length ? "\n⚠ " + t.avisos.join("\n⚠ ") : "");
+        (t.cortes ? " · " + t.cortes + " cortes" : "") + (t.gancho ? " · gancho: " + t.gancho : "") + ((t.avisos || []).length ? "\n⚠ " + t.avisos.join("\n⚠ ") : "") +
+        (t.roteiro && t.roteiro.length ? "\n\nRoteiro narrado:\n" + t.roteiro.map(function (f, i) { return (i + 1) + ". " + f; }).join("\n") : "");
     } else if (t.status === "erro") {
       $("edResultado").hidden = true;
       edNota("✖ Não deu certo: " + (t.erro || "erro desconhecido") + ". Ajuste os comandos e toque em Refazer, ou envie o vídeo de novo.");
@@ -1216,7 +1217,7 @@
     return pedir("editor/lista").then(function (j) {
       var sel = $("edTrilha"), antes = sel.value;
       sel.textContent = "";
-      sel.appendChild(el("option", { value: "auto", texto: j.trilhas.length ? "Sortear das minhas trilhas" : "Sortear (envie trilhas abaixo)" }));
+      sel.appendChild(el("option", { value: "auto", texto: j.trilhas.length ? "Automática (sorteia das minhas trilhas)" : "Automática (criada pela IA)" }));
       sel.appendChild(el("option", { value: "nenhuma", texto: "Sem trilha" }));
       j.trilhas.forEach(function (n) { sel.appendChild(el("option", { value: n, texto: n })); });
       if ([].some.call(sel.options, function (o) { return o.value === antes; })) sel.value = antes;
@@ -1237,10 +1238,11 @@
       var lista = $("edLista"); lista.textContent = "";
       if (!j.trabalhos.length) lista.appendChild(el("p", { classe: "nota", texto: "Nenhum vídeo editado ainda." }));
       j.trabalhos.forEach(function (t) {
+        var titulo = t.modo === "gerado" ? "✦ " + (t.tema || "Vídeo da IA") : "🎬 Vídeo enviado";
         var nomeStatus = { pronto: "✔ Pronto", erro: "✖ Erro", fila: "⏳ Na fila", processando: "⏳ " + (t.etapa || "Editando"), enviando: "⏳ Recebendo" }[t.status] || t.status;
         lista.appendChild(el("div", { classe: "mkt-ed-item" }, [
           t.quadros && t.quadros[0] ? el("img", { src: "/midia/" + t.quadros[0], alt: "" }) : null,
-          el("div", { classe: "info" }, [el("b", { texto: nomeStatus }), el("br"), document.createTextNode(dataBonita(t.criadoEm) + (t.duracaoFinal ? " · " + edSegundos(t.duracaoFinal) : ""))]),
+          el("div", { classe: "info" }, [el("b", { texto: nomeStatus }), el("br"), document.createTextNode(titulo), el("br"), document.createTextNode(dataBonita(t.criadoEm) + (t.duracaoFinal ? " · " + edSegundos(t.duracaoFinal) : ""))]),
           el("button", { type: "button", texto: "Abrir", onclick: function () {
             $("edComandos").value = t.comandos || ""; edMostrar(t); window.scrollTo({ top: 0, behavior: "smooth" });
             if (t.status !== "pronto" && t.status !== "erro") edAcompanhar(t.id);
@@ -1249,6 +1251,24 @@
       });
     });
   }
+  $("edSugerir").addEventListener("click", function () {
+    var volta = ocupado($("edSugerir"), "A IA está pensando nos temas…");
+    api("editor/sugerir", { foco: $("edTema").value.trim() }).then(function (j) {
+      var box = $("edTemas"); box.textContent = "";
+      (j.temas || []).forEach(function (tema) {
+        box.appendChild(el("button", { type: "button", texto: tema, onclick: function () { $("edTema").value = tema; } }));
+      });
+    }).catch(function (err) { edNota(err.message); }).then(volta);
+  });
+  $("edGerar").addEventListener("click", function () {
+    var tema = $("edTema").value.trim();
+    if (tema.length < 3) { edNota("Escreva o tema do vídeo (ou toque em Sugerir temas)."); $("edTema").focus(); return; }
+    clearTimeout(ed.timer); $("edResultado").hidden = true;
+    var volta = ocupado($("edGerar"), "Começando…");
+    api("editor/gerar", { tema: tema, segundos: Number($("edDuracao").value), comandos: $("edComandos").value, opcoes: edOpcoes() })
+      .then(function (t) { edMostrar(t); edAcompanhar(t.id); edCarregar(); $("edPainelResultado").scrollIntoView({ behavior: "smooth" }); })
+      .catch(function (err) { edNota(err.message); }).then(volta);
+  });
   $("edArquivo").addEventListener("change", function (e) {
     var f = (e.target.files || [])[0]; e.target.value = "";
     if (!f) return;
@@ -1279,7 +1299,7 @@
     $("formato").value = "reels";
     $("redeInstagram").checked = true; $("redeFacebook").checked = true; $("redeTiktok").checked = true;
     if (t.legenda) $("legenda").value = t.legenda;
-    if (t.gancho) $("tema").value = t.gancho;
+    $("tema").value = t.tema || t.gancho || "";
     var nota = $("notaVideo"); nota.hidden = false; nota.textContent = "Vídeo do Editor IA (" + edSegundos(t.duracaoFinal || 0) + "). Vai como Reel no Instagram e Facebook e como vídeo no TikTok.";
     contar(); desenharMidias(); abrirAba("novo");
     window.scrollTo({ top: 0, behavior: "smooth" });

@@ -140,6 +140,12 @@ Ajustes → Google Drive → Conectar. Depois disso o agente:
 - **Salva no Drive** tudo que cria: "HERUPU LEGENDÁRIO / Posts gerados / AAAA-MM".
 
 ## Editor de vídeo IA (aba 🎬 Editor do Marketing)
+**Criar vídeo com IA (sem enviar nada):** escreva o tema (ex.: o nome do serviço ou do chamado) ou toque em **Sugerir temas com IA**,
+escolha a duração e toque em **Gerar vídeo completo com IA**. A IA escreve o roteiro, o Antonio narra, as cenas saem das animações
+e de vídeos reais grátis (Pixabay, se a chave estiver em Ajustes), a legenda usa o texto exato do roteiro, a trilha é criada no servidor
+e o Leão HERUPU fecha o vídeo.
+
+**Ou edite um vídeo seu:**
 Grave o vídeo bruto no celular e envie pela aba **🎬 Editor**. O LEGENDÁRIO devolve o Reels pronto, no próprio servidor, grátis e sem Claude:
 corta as pausas, legenda palavra por palavra (palavra falada em destaque), zoom nos cortes, gancho no início, selo HERUPU,
 trilha que abaixa quando você fala, animações dos comandos `/animar` e o Leão HERUPU no fim. Depois é só tocar em

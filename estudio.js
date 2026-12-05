@@ -284,5 +284,5 @@ module.exports = function criarEstudio({ DIR_MIDIA, falarMp3 }) {
     fs.rmSync(d, { recursive: true, force: true });
     return { arquivo: arq, url: "/midia/" + arq };
   }
-  return { arte, arteModelo, reel, duracao };
+  return { arte, arteModelo, reel, duracao, buscarBanco };
 };

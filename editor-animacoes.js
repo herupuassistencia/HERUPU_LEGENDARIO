@@ -169,7 +169,27 @@ function pagina3d(t, { texto, foto }) {
       <rect x="-70" y="-488" width="140" height="22" rx="11" fill="#05070d"/></g>`);
 }
 
-const MODELOS = { "mapa-rota": mapaRota, jornal, lista, desmonta, "pagina-3d": pagina3d };
+// ------------------------------------------------------------ frase (palavras entrando uma a uma; *palavra* sai em verde)
+function frase(t, { texto }) {
+  const palavras = String(texto || "HERUPU").split(/\s+/).filter(Boolean).slice(0, 18);
+  const linhas = []; let atual = [];
+  for (const p of palavras) { if ((atual.join(" ") + " " + p).replace(/\*/g, "").length > 14 && atual.length) { linhas.push(atual); atual = []; } atual.push(p); }
+  if (atual.length) linhas.push(atual);
+  const n = palavras.length, tam = linhas.length > 4 ? 84 : 100, y0 = 960 - (linhas.length - 1) * tam * 0.6;
+  let k = 0, corpo = "";
+  linhas.forEach((ls, li) => {
+    const pals = ls.map((p) => {
+      const e = suave(faixa(t, 0.05 + (k++ / n) * 0.5, 0.05 + (k / n) * 0.5 + 0.12)), verde = /^\*.+\*[.,!?]?$/.test(p);
+      return `<tspan fill="${verde ? VERDE : "#fff"}" fill-opacity="${e}">${esc(p.replace(/\*/g, ""))} </tspan>`;
+    }).join("");
+    corpo += `<text x="540" y="${y0 + li * tam * 1.2}" text-anchor="middle" class="b" font-size="${tam}">${pals}</text>`;
+  });
+  const zoom = 1 + 0.05 * t;
+  return svg(`<defs><radialGradient id="g" cx="50%" cy="50%" r="75%"><stop offset="0" stop-color="#145c43"/><stop offset=".7" stop-color="${NOITE}"/></radialGradient></defs>
+    <rect width="100%" height="100%" fill="url(#g)"/>${selo(suave(faixa(t, 0, 0.15)))}<g transform="translate(540 960) scale(${zoom}) translate(-540 -960)">${corpo}</g>`);
+}
+
+const MODELOS = { "mapa-rota": mapaRota, jornal, lista, desmonta, "pagina-3d": pagina3d, frase };
 const NOMES = Object.keys(MODELOS);
 
 // grava a animação como MP4 (sem som), 1080x1920, 30 quadros por segundo

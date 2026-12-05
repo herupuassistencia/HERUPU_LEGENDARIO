@@ -165,8 +165,29 @@
 
     <main class="mkt-vista" id="aba-editor" hidden>
       <section class="painel">
-        <h2 class="titulo-secao">EDITOR DE VÍDEO IA</h2>
-        <p class="nota">Grave o vídeo bruto no celular e envie aqui. O LEGENDÁRIO corta as pausas, põe legenda palavra por palavra, zoom nos cortes, gancho no início, trilha, as animações que você pedir e o Leão HERUPU no fim. Roda no servidor, sem Claude.</p>
+        <h2 class="titulo-secao">CRIAR VÍDEO COM IA</h2>
+        <p class="nota">Escreva o tema (o nome do serviço ou do chamado) e a IA faz tudo sozinha: roteiro, narração do Antonio, cenas animadas e vídeos reais grátis, legenda, trilha e o Leão HERUPU no fim. Sem enviar vídeo nem música.</p>
+        <label for="edTema">Tema do vídeo</label>
+        <input id="edTema" type="text" maxlength="300" placeholder="Ex.: Instalação de câmeras em Macapá">
+        <button type="button" class="botao largo" id="edSugerir">✦ SUGERIR TEMAS COM IA</button>
+        <div class="mkt-atalhos" id="edTemas"></div>
+        <label for="edDuracao">Duração</label>
+        <select id="edDuracao"><option value="30">30 segundos</option><option value="45">45 segundos</option><option value="60">1 minuto</option></select>
+        <button type="button" class="botao largo principal" id="edGerar">✦ GERAR VÍDEO COMPLETO COM IA</button>
+      </section>
+      <section class="painel" id="edPainelResultado">
+        <p class="nota" id="edNota" hidden></p>
+        <div id="edResultado" hidden>
+          <video id="edVideo" controls playsinline class="mkt-ed-video"></video>
+          <p class="nota" id="edResumo"></p>
+          <button type="button" class="botao largo principal" id="edCriarPost">✦ CRIAR POST COM ESTE VÍDEO</button>
+          <button type="button" class="botao largo" id="edRefazer">↻ REFAZER COM OS AJUSTES ABAIXO</button>
+          <a class="botao largo" id="edBaixar" download>⬇ BAIXAR O VÍDEO</a>
+        </div>
+      </section>
+      <section class="painel">
+        <h2 class="titulo-secao">OU EDITE UM VÍDEO SEU</h2>
+        <p class="nota">Grave o vídeo bruto no celular e envie aqui: o LEGENDÁRIO corta as pausas, põe legenda palavra por palavra, zoom, gancho, trilha, as animações que você pedir e o Leão no fim. Os ajustes e comandos abaixo valem também para o vídeo gerado pela IA.</p>
         <div class="mkt-redes">
           <label class="linha-check"><input type="checkbox" id="edCortar" checked> Cortar pausas</label>
           <label class="linha-check"><input type="checkbox" id="edLegenda" checked> Legenda</label>
@@ -176,7 +197,7 @@
         <label for="edCor">Destaque da legenda</label>
         <select id="edCor"><option value="verde">Verde HERUPU</option><option value="amarela">Amarela</option><option value="branca">Sem destaque (branca)</option></select>
         <label for="edTrilha">Trilha</label>
-        <select id="edTrilha"><option value="auto">Sortear das minhas trilhas</option><option value="nenhuma">Sem trilha</option></select>
+        <select id="edTrilha"><option value="auto">Automática</option><option value="nenhuma">Sem trilha</option></select>
         <label for="edChamada">Chamada do Leão no fim</label>
         <input id="edChamada" type="text" maxlength="40" placeholder="Ex.: Baixe o HERUPU Cliente">
         <label for="edComandos">Comandos (um por linha)</label>
@@ -186,18 +207,10 @@
         <label class="botao largo principal mkt-upload">🎬 ENVIAR VÍDEO BRUTO E EDITAR
           <input type="file" id="edArquivo" accept="video/*" hidden>
         </label>
-        <p class="nota" id="edNota" hidden></p>
-        <div id="edResultado" hidden>
-          <video id="edVideo" controls playsinline class="mkt-ed-video"></video>
-          <p class="nota" id="edResumo"></p>
-          <button type="button" class="botao largo principal" id="edCriarPost">✦ CRIAR POST COM ESTE VÍDEO</button>
-          <button type="button" class="botao largo" id="edRefazer">↻ REFAZER COM OS COMANDOS ACIMA</button>
-          <a class="botao largo" id="edBaixar" download>⬇ BAIXAR O VÍDEO</a>
-        </div>
       </section>
       <section class="painel">
         <h2 class="titulo-secao">TRILHAS</h2>
-        <p class="nota">Músicas de fundo sem direitos autorais (ex.: Biblioteca de áudio do YouTube, Pixabay Music). O volume abaixa sozinho quando você fala.</p>
+        <p class="nota">Opcional. Sem músicas aqui, o LEGENDÁRIO cria uma trilha de fundo sozinho. Se quiser as suas, envie MP3 sem direitos autorais (ex.: Biblioteca de áudio do YouTube, Pixabay Music). O volume abaixa sozinho quando há voz.</p>
         <label class="botao largo mkt-upload">+ ENVIAR MÚSICA (MP3)
           <input type="file" id="edArquivoTrilha" accept="audio/*" hidden>
         </label>

@@ -55,6 +55,16 @@ const duracao = async (arq) => Number(await sondar(["-show_entries", "format=dur
 const temAudio = async (arq) => Boolean(await sondar(["-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0", arq]));
 const ts = (s) => { s = Math.max(0, s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = (s % 60).toFixed(2).padStart(5, "0"); return `${h}:${String(m).padStart(2, "0")}:${x}`; };
 
+// trilha de fundo gerada no próprio servidor (acordes suaves + batida leve), quando não há músicas enviadas
+function gerarTrilha(destino, segundos) {
+  const tons = [[220, 174.61, 261.63, 196], [196, 261.63, 220, 174.61], [233.08, 174.61, 207.65, 155.56]][Math.floor(Math.random() * 3)];
+  const r = `if(eq(floor(mod(t,8)/2),0),${tons[0]},if(eq(floor(mod(t,8)/2),1),${tons[1]},if(eq(floor(mod(t,8)/2),2),${tons[2]},${tons[3]})))`;
+  const e = `0.10*(sin(2*PI*${r}*t)+0.5*sin(2*PI*1.5*${r}*t)+0.35*sin(2*PI*2*${r}*t)+0.25*sin(2*PI*0.5*${r}*t))*(0.75+0.25*sin(2*PI*0.5*t))*min(1,mod(t,2)*6)` +
+    `+0.55*sin(2*PI*52*t)*exp(-14*mod(t,0.5))+0.04*(2*random(0)-1)*exp(-45*mod(t+0.25,0.5))`;
+  return ffmpeg(["-f", "lavfi", "-i", `aevalsrc=exprs='${e}|${e}':s=44100:d=${Math.ceil(segundos + 2)}`,
+    "-af", "lowpass=f=4500,aecho=0.8:0.6:60:0.25,volume=0.9,afade=t=in:d=0.5", "-c:a", "libmp3lame", "-b:a", "160k", destino], 3 * 60e3).then(() => destino);
+}
+
 const PADRAO = { cortarPausas: true, legenda: true, corLegenda: "verde", zoom: true, trilha: "auto", logo: true, final: true, gancho: "", chamada: "Fale com a HERUPU", animacoes: [] };
 const CORES_ASS = { verde: "&H005EC522&", amarela: "&H0015CCFA&", branca: "&H00FFFFFF&" };
 
@@ -185,7 +195,7 @@ function svgFinal(chamada) {
   <rect x="80" y="1660" width="920" height="130" rx="28" fill="#22c55e"/><text x="540" y="1745" text-anchor="middle" class="c">${esc(chamada)}</text></svg>`;
 }
 
-module.exports = function criarEditor({ DIR_DADOS, DIR_MIDIA, iaJson }) {
+module.exports = function criarEditor({ DIR_DADOS, DIR_MIDIA, iaJson, falarMp3, buscarBanco, chavesBanco, contexto }) {
   const DIR = path.join(DIR_DADOS, "editor"), DIR_TRILHAS = path.join(DIR, "trilhas"), ARQ = path.join(DIR, "trabalhos.json");
   fs.mkdirSync(DIR_TRILHAS, { recursive: true });
   let trabalhos = [];
@@ -194,12 +204,13 @@ module.exports = function criarEditor({ DIR_DADOS, DIR_MIDIA, iaJson }) {
   const achar = (id) => trabalhos.find((t) => t.id === id);
   const pasta = (t) => path.join(DIR, t.id);
   const publico = (t) => t && { id: t.id, status: t.status, etapa: t.etapa, avisos: t.avisos, erro: t.erro, criadoEm: t.criadoEm, terminouEm: t.terminouEm,
-    comandos: t.comandos, video: t.video, quadros: t.quadros, legenda: t.legenda, gancho: t.gancho, duracaoBruto: t.duracaoBruto, duracaoFinal: t.duracaoFinal, cortes: t.cortes };
+    comandos: t.comandos, video: t.video, quadros: t.quadros, legenda: t.legenda, gancho: t.gancho, duracaoBruto: t.duracaoBruto, duracaoFinal: t.duracaoFinal, cortes: t.cortes,
+    modo: t.modo || "enviado", tema: t.tema, roteiro: t.roteiro ? t.roteiro.cenas.map((c) => c.fala) : null };
 
   // fila: um vídeo por vez (o servidor não tem placa de vídeo)
   let fila = Promise.resolve();
   const enfileirar = (t) => { t.status = "fila"; t.etapa = "Na fila"; salvar(); fila = fila.then(() => processar(t)).catch(() => { /* registrado no trabalho */ }); };
-  for (const t of trabalhos) if (["fila", "processando"].includes(t.status) && fs.existsSync(path.join(pasta(t), "bruto"))) enfileirar(t);
+  for (const t of trabalhos) if (["fila", "processando"].includes(t.status) && (t.modo === "gerado" || fs.existsSync(path.join(pasta(t), "bruto")))) enfileirar(t);
 
   const etapa = (t, texto) => { t.etapa = texto; salvar(); console.log("[HERUPU] editor", t.id.slice(0, 6), texto); };
 
@@ -207,7 +218,9 @@ module.exports = function criarEditor({ DIR_DADOS, DIR_MIDIA, iaJson }) {
     const cache = path.join(pasta(t), "transcricao.json");
     if (fs.existsSync(cache)) return JSON.parse(fs.readFileSync(cache, "utf8"));
     const py = [process.env.EDITOR_PYTHON, "/opt/herupu-whisper/bin/python3", "python3"].filter(Boolean).find((p) => p === "python3" || fs.existsSync(p));
-    const r = await new Promise((ok) => execFile(py, [path.join(__dirname, "ferramentas", "transcrever.py"), wav, process.env.EDITOR_WHISPER_MODELO || "small"],
+    const args = [path.join(__dirname, "ferramentas", "transcrever.py"), wav, process.env.EDITOR_WHISPER_MODELO || "small"];
+    if (t.roteiro) { const ref = path.join(pasta(t), "roteiro.txt"); fs.writeFileSync(ref, t.roteiro.cenas.map((c) => c.fala).join(" ")); args.push(ref); }
+    const r = await new Promise((ok) => execFile(py, args,
       { timeout: 30 * 60e3, maxBuffer: 32 * 1024 * 1024 }, (e, o, err) => ok(e ? { erro: String(err || e.message).split("\n").filter(Boolean).pop() } : { saida: o })));
     if (r.erro) throw new Error(r.erro);
     const j = JSON.parse(r.saida);
@@ -240,6 +253,11 @@ module.exports = function criarEditor({ DIR_DADOS, DIR_MIDIA, iaJson }) {
     t.status = "processando"; t.avisos = []; t.erro = null; salvar();
     try {
       const op = lerComandos(t.comandos, t.opcoes);
+      if (t.modo === "gerado") {
+        op.cortarPausas = false; op.zoom = false;
+        if (!fs.existsSync(bruto)) await montarGerado(t, bruto);
+        if (!(t.opcoes && t.opcoes.chamada) && t.roteiro && t.roteiro.chamada) op.chamada = t.roteiro.chamada;
+      }
       // 1. 9:16
       if (!fs.existsSync(norm)) {
         etapa(t, "Ajustando o vídeo para 9:16");
@@ -281,7 +299,8 @@ module.exports = function criarEditor({ DIR_DADOS, DIR_MIDIA, iaJson }) {
       etapa(t, "IA escolhendo gancho, zoom e textos");
       const textoTrecho = (tr) => palavras.filter((w) => w.f > tr.s + 0.05 && w.i < tr.e).map((w) => w.p).join(" ");
       let plano = {};
-      if (palavras.length) {
+      if (t.modo === "gerado") plano = { gancho: t.roteiro.gancho, legenda: t.roteiro.legenda };
+      else if (palavras.length) {
         try {
           plano = await iaJson(
             "Você é o editor de Reels da HERUPU (energia solar, segurança eletrônica, serviços técnicos e a plataforma de chamados com técnicos no Brasil todo). " +
@@ -382,13 +401,15 @@ module.exports = function criarEditor({ DIR_DADOS, DIR_MIDIA, iaJson }) {
         partes.push("-i", fim); blocos = 2;
       }
       g2.push(Array.from({ length: blocos }, (_, i) => `[${i}:v][${i}:a]`).join("") + `concat=n=${blocos}:v=1:a=1[v][vz]`);
-      const trilha = escolherTrilha(op), total = durFinal + (op.final ? 2.6 : 0);
+      const total = durFinal + (op.final ? 2.6 : 0);
+      let trilha = escolherTrilha(op);
+      if (!trilha && op.trilha !== "nenhuma") trilha = await gerarTrilha(path.join(d, "trilha.mp3"), total).catch(() => null);
       if (trilha) {
         partes.push("-stream_loop", "-1", "-i", trilha);
         g2.push(`[vz]asplit=2[vz1][vz2];[${blocos}:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.32[m];` +
           `[m][vz1]sidechaincompress=threshold=0.03:ratio=10:attack=15:release=350[md];` +
           `[vz2][md]amix=inputs=2:duration=first:dropout_transition=0,volume=2,afade=t=out:st=${Math.max(0, total - 1.2).toFixed(2)}:d=1.2[mix]`);
-      } else { g2.push(`[vz]anull[mix]`); if (op.trilha !== "nenhuma") t.avisos.push("Sem trilha: envie músicas em Editor → Trilhas para o fundo musical."); }
+      } else g2.push(`[vz]anull[mix]`);
       g2.push(`[mix]loudnorm=I=-15:TP=-1.5:LRA=11,aresample=44100[a]`);
       const arq = hex() + ".mp4";
       await ffmpeg([...partes, "-filter_complex", g2.join(";"), "-map", "[v]", "-map", "[a]", "-t", total.toFixed(2),
@@ -411,6 +432,84 @@ module.exports = function criarEditor({ DIR_DADOS, DIR_MIDIA, iaJson }) {
       console.log("[HERUPU] editor erro:", e.message);
     }
   }
+  // ------------------------------------------------------------ vídeo 100% gerado pela IA (sem enviar vídeo nem música)
+  async function montarGerado(t, destino) {
+    if (!falarMp3) throw new Error("Voz do Antonio indisponível no servidor.");
+    const d = pasta(t), chaves = chavesBanco ? chavesBanco() : {}, temBanco = Boolean(buscarBanco && (chaves.pixabay || chaves.pexels));
+    if (!t.roteiro) {
+      etapa(t, "IA escrevendo o roteiro");
+      const seg = t.duracaoAlvo || 30, nCenas = Math.max(4, Math.round(seg / 6)), palavras = Math.round(seg * 2.3);
+      const r = await iaJson(
+        (contexto ? contexto() + "\n" : "") +
+        "Você é o roteirista de Reels da HERUPU (empresa de Macapá-AP: energia solar, segurança eletrônica, controle de acesso, automação, elétrica, TI e sistemas, " +
+        "e a plataforma de chamados com técnicos no Brasil todo). Escreva em português do Brasil, fala natural para ser narrada, sem cara de IA, " +
+        "sem inventar preços, números ou promessas que não estejam no contexto. O Leão HERUPU é a marca. " +
+        "Responda só JSON: {\"gancho\": \"até 6 palavras para a tela nos 3 primeiros segundos\", \"legenda\": \"legenda do post com chamada e até 5 hashtags\", " +
+        "\"chamada\": \"chamada final curta, até 30 caracteres\", \"cenas\": [{\"fala\": \"o que o narrador diz (1 ou 2 frases)\", \"visual\": \"...\", \"texto\": \"...\", \"busca\": \"...\"}]}. " +
+        `Faça ${nCenas} cenas e cerca de ${palavras} palavras de fala no total. A primeira cena é o gancho (prende nos 2 primeiros segundos); a última chama para a ação. ` +
+        "Visual de cada cena (varie, não repita o mesmo seguido): " +
+        (temBanco ? "\"video\" = vídeo real de banco grátis, com \"busca\" em inglês descrevendo a cena (ex.: electrician working house); use em pelo menos 2 cenas; " : "") +
+        "\"frase\" = palavras grandes na tela, \"texto\" curto com 1 palavra-chave entre *asteriscos*; " +
+        "\"mapa-rota\" = mapa com técnico a caminho, \"texto\" = \"Título · detalhe\"; \"lista\" = \"Título: item; item; item\"; " +
+        "\"desmonta\" = partes de algo se separando, \"Título: parte; parte; parte\"; \"jornal\" = manchete curta; \"pagina-3d\" = celular com o app, frase curta.",
+        `Tema do vídeo: ${t.tema}`, 0.85);
+      const cenas = (Array.isArray(r.cenas) ? r.cenas : []).filter((c) => c && typeof c.fala === "string" && c.fala.trim()).slice(0, 12)
+        .map((c) => ({ fala: c.fala.trim().slice(0, 300), visual: String(c.visual || "frase"), texto: String(c.texto || "").slice(0, 200), busca: String(c.busca || "").slice(0, 80) }));
+      if (cenas.length < 2) throw new Error("A IA não devolveu um roteiro válido. Toque em Gerar de novo.");
+      t.roteiro = { gancho: String(r.gancho || "").slice(0, 80), legenda: String(r.legenda || "").slice(0, 2200), chamada: String(r.chamada || "").slice(0, 40), cenas };
+      salvar();
+    }
+    const partes = [];
+    for (const [i, c] of t.roteiro.cenas.entries()) {
+      etapa(t, `Narrando e desenhando as cenas (${i + 1}/${t.roteiro.cenas.length})`);
+      const voz = path.join(d, `g${i}.mp3`), visual = path.join(d, `gv${i}.mp4`), cena = path.join(d, `g${i}.mp4`);
+      try { fs.writeFileSync(voz, await falarMp3(c.fala)); } catch (e) { throw new Error("A voz do Antonio não respondeu agora (" + e.message.slice(0, 80) + "). Tente de novo em instantes."); }
+      const dur = (await duracao(voz)) + 0.35;
+      let feito = false;
+      if (c.visual === "video" && temBanco && c.busca) {
+        const f = await buscarBanco(c.busca, chaves, d, i).catch(() => null);
+        if (f && f.tipo === "video") {
+          await ffmpeg(["-stream_loop", "-1", "-i", f.arq, "-t", dur.toFixed(2), "-an", "-vf",
+            "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30,setsar=1,eq=brightness=-0.05,format=yuv420p",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", visual]).then(() => { feito = true; }).catch(() => { /* usa animação */ });
+        } else if (f && f.tipo === "foto") {
+          const fr = Math.ceil(dur * 30);
+          await ffmpeg(["-loop", "1", "-i", f.arq, "-t", dur.toFixed(2), "-vf",
+            `scale=2160:3840:force_original_aspect_ratio=increase,crop=2160:3840,zoompan=z='min(zoom+0.0009,1.08)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${fr}:s=1080x1920:fps=30,setsar=1,format=yuv420p`,
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", visual]).then(() => { feito = true; }).catch(() => { /* usa animação */ });
+        }
+      }
+      if (!feito) {
+        const tipo = animacoes.NOMES.includes(c.visual) && c.visual !== "video" ? c.visual : "frase";
+        await animacoes.gravar(tipo, { texto: c.texto || c.fala, foto: "" }, visual, dur);
+      }
+      await ffmpeg(["-i", visual, "-i", voz, "-filter_complex", "[1:a]aresample=44100,apad[a]", "-map", "0:v", "-map", "[a]", "-t", dur.toFixed(2),
+        "-r", "30", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-c:a", "aac", "-ar", "44100", "-ac", "2", "-b:a", "192k", cena]);
+      partes.push(cena);
+    }
+    const lista = path.join(d, "cenas.txt");
+    fs.writeFileSync(lista, partes.map((p) => `file '${p}'`).join("\n"));
+    await ffmpeg(["-f", "concat", "-safe", "0", "-i", lista, "-c", "copy", "-f", "mp4", destino]);
+  }
+  function gerar(tema, segundos, comandos, opcoes) {
+    tema = String(tema || "").trim().slice(0, 300);
+    if (tema.length < 3) throw new Error("Escreva o tema do vídeo (ex.: o nome do serviço ou do chamado).");
+    const c = String(comandos || "").slice(0, 3000);
+    lerComandos(c, opcoes || {});
+    const t = { id: hex(), criadoEm: new Date().toISOString(), modo: "gerado", tema, duracaoAlvo: [30, 45, 60].includes(Number(segundos)) ? Number(segundos) : 30,
+      status: "fila", etapa: "Na fila", avisos: [], comandos: c, opcoes: limparOpcoes(opcoes) };
+    fs.mkdirSync(pasta(t), { recursive: true });
+    trabalhos.unshift(t); enfileirar(t);
+    return publico(t);
+  }
+  async function sugerirTemas(foco) {
+    const r = await iaJson((contexto ? contexto() + "\n" : "") +
+      "Você cria pautas de Reels para a HERUPU (energia solar, segurança eletrônica, controle de acesso, automação, elétrica, TI, sistemas e a plataforma de chamados com técnicos no Brasil todo). " +
+      "Responda só JSON: {\"temas\": [6 temas curtos e diferentes entre si, cada um com até 12 palavras, com potencial de alcance e que levem a cliente ou técnico novo]}.",
+      "Foco pedido: " + (String(foco || "").slice(0, 200) || "variado, misturando captação de técnicos, captação de clientes e os serviços da HERUPU"), 1);
+    return (Array.isArray(r.temas) ? r.temas : []).map((x) => String(x).slice(0, 120)).filter(Boolean).slice(0, 6);
+  }
+
   function limparAntigos() {
     for (const t of trabalhos.slice(20)) fs.rm(pasta(t), { recursive: true, force: true }, () => {});
     trabalhos = trabalhos.slice(0, 20); salvar();
@@ -447,7 +546,7 @@ module.exports = function criarEditor({ DIR_DADOS, DIR_MIDIA, iaJson }) {
   // refaz com outros comandos/opções, sem enviar o vídeo de novo (a transcrição fica guardada)
   function refazer(id, comandos, opcoes) {
     const t = achar(id);
-    if (!t || !fs.existsSync(path.join(pasta(t), "bruto"))) throw new Error("Esse vídeo não está mais no servidor. Envie de novo.");
+    if (!t || !(fs.existsSync(path.join(pasta(t), "bruto")) || (t.modo === "gerado" && fs.existsSync(pasta(t))))) throw new Error("Esse vídeo não está mais no servidor. Envie ou gere de novo.");
     if (["fila", "processando"].includes(t.status)) throw new Error("Esse vídeo ainda está sendo editado.");
     const c = typeof comandos === "string" ? comandos.slice(0, 3000) : t.comandos;
     lerComandos(c, opcoes || {});
@@ -477,7 +576,7 @@ module.exports = function criarEditor({ DIR_DADOS, DIR_MIDIA, iaJson }) {
   function excluirTrilha(nome) { const f = path.join(DIR_TRILHAS, path.basename(String(nome || "")) + ".mp3"); if (fs.existsSync(f)) fs.rmSync(f); return listarTrilhas(); }
 
   return {
-    receberVideo, receberTrilha, refazer, listarTrilhas, excluirTrilha,
+    receberVideo, receberTrilha, refazer, listarTrilhas, excluirTrilha, gerar, sugerirTemas,
     estado: (id) => publico(achar(String(id || ""))),
     lista: () => trabalhos.slice(0, 20).map(publico),
     animacoes: animacoes.NOMES, lerComandos,
