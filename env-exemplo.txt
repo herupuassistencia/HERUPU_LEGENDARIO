@@ -36,3 +36,9 @@ META_IG_TOKEN=
 # (também dá para colar no painel em Ajustes → Google Drive)
 # GOOGLE_CLIENT_ID=
 # GOOGLE_CLIENT_SECRET=
+
+# Editor de vídeo IA (opcionais)
+# EDITOR_PYTHON=/opt/herupu-whisper/bin/python3
+# EDITOR_WHISPER_MODELO=small
+# EDITOR_SILENCIO_DB=-35
+# EDITOR_SILENCIO_SEG=0.5

@@ -117,7 +117,7 @@
   // ------------------------------------------------------------ abas
   function abrirAba(nome) {
     document.querySelectorAll(".mkt-abas button").forEach(function (b) { b.setAttribute("aria-selected", b.dataset.aba === nome ? "true" : "false"); });
-    ["posts", "piloto", "criar", "estrategia", "novo", "comentarios", "relatorio", "ajustes"].forEach(function (a) { $("aba-" + a).hidden = a !== nome; });
+    ["posts", "piloto", "criar", "editor", "estrategia", "novo", "comentarios", "relatorio", "ajustes"].forEach(function (a) { $("aba-" + a).hidden = a !== nome; });
     aviso("");
   }
   document.querySelectorAll(".mkt-abas button").forEach(function (b) {
@@ -1175,6 +1175,136 @@
     if (q.get("escolha")) estado.escolha = q.get("escolha");
     setTimeout(function () { aviso((q.get("meta") === "ok" ? "✔ " : "✖ ") + (q.get("msg") || "")); }, 300);
   })();
+
+  // ------------------------------------------------------------ editor de vídeo IA
+  var ED_ATUAL = "herupu-editor-atual";
+  var ed = { atual: null, timer: null };
+  function edOpcoes() {
+    return { cortarPausas: $("edCortar").checked, legenda: $("edLegenda").checked, zoom: $("edZoom").checked, final: $("edFinal").checked,
+      corLegenda: $("edCor").value, trilha: $("edTrilha").value, chamada: $("edChamada").value.trim() };
+  }
+  function edNota(texto) { var n = $("edNota"); n.hidden = !texto; n.textContent = texto || ""; }
+  function edSegundos(s) { return s >= 60 ? Math.floor(s / 60) + " min " + (s % 60) + " s" : s + " s"; }
+  function edMostrar(t) {
+    ed.atual = t;
+    try { localStorage.setItem(ED_ATUAL, t.id); } catch (e) { /* ok */ }
+    if (t.status === "pronto" && t.video) {
+      edNota("");
+      $("edResultado").hidden = false;
+      if ($("edVideo").getAttribute("src") !== t.video.url) $("edVideo").src = t.video.url;
+      $("edBaixar").href = t.video.url;
+      $("edResumo").textContent = "Pronto: de " + edSegundos(t.duracaoBruto || 0) + " para " + edSegundos(t.duracaoFinal || 0) +
+        (t.cortes ? " · " + t.cortes + " cortes" : "") + (t.gancho ? " · gancho: " + t.gancho : "") + ((t.avisos || []).length ? "\n⚠ " + t.avisos.join("\n⚠ ") : "");
+    } else if (t.status === "erro") {
+      $("edResultado").hidden = true;
+      edNota("✖ Não deu certo: " + (t.erro || "erro desconhecido") + ". Ajuste os comandos e toque em Refazer, ou envie o vídeo de novo.");
+      if (t.video) $("edResultado").hidden = false;
+    } else {
+      $("edResultado").hidden = true;
+      edNota("⏳ " + (t.etapa || "Na fila") + "… (1 minuto de vídeo leva alguns minutos. Pode sair desta tela: a edição continua no servidor.)");
+    }
+  }
+  function edAcompanhar(id) {
+    clearTimeout(ed.timer);
+    pedir("editor/estado", { id: id }).then(function (t) {
+      edMostrar(t);
+      if (t.status === "fila" || t.status === "processando" || t.status === "enviando") ed.timer = setTimeout(function () { edAcompanhar(id); }, 4000);
+      else edCarregar();
+    }).catch(function (err) { edNota(err.message); });
+  }
+  function edCarregar() {
+    return pedir("editor/lista").then(function (j) {
+      var sel = $("edTrilha"), antes = sel.value;
+      sel.textContent = "";
+      sel.appendChild(el("option", { value: "auto", texto: j.trilhas.length ? "Sortear das minhas trilhas" : "Sortear (envie trilhas abaixo)" }));
+      sel.appendChild(el("option", { value: "nenhuma", texto: "Sem trilha" }));
+      j.trilhas.forEach(function (n) { sel.appendChild(el("option", { value: n, texto: n })); });
+      if ([].some.call(sel.options, function (o) { return o.value === antes; })) sel.value = antes;
+      var box = $("edTrilhas"); box.textContent = "";
+      if (!j.trilhas.length) box.appendChild(el("p", { classe: "nota", texto: "Nenhuma trilha ainda." }));
+      j.trilhas.forEach(function (n) {
+        box.appendChild(el("div", { classe: "mkt-ed-trilha" }, [el("span", { texto: "♪ " + n }), el("button", { type: "button", texto: "Excluir", onclick: function () {
+          if (!confirm("Excluir a trilha " + n + "?")) return;
+          api("editor/trilha-excluir", { nome: n }).then(edCarregar).catch(function (err) { aviso(err.message); });
+        } })]));
+      });
+      var at = $("edAtalhos");
+      if (!at.childNodes.length) (j.animacoes || []).forEach(function (n) {
+        at.appendChild(el("button", { type: "button", texto: "+ " + n, onclick: function () {
+          var c = $("edComandos"); c.value = (c.value.trim() ? c.value.trim() + "\n" : "") + "/animar " + n + " "; c.focus();
+        } }));
+      });
+      var lista = $("edLista"); lista.textContent = "";
+      if (!j.trabalhos.length) lista.appendChild(el("p", { classe: "nota", texto: "Nenhum vídeo editado ainda." }));
+      j.trabalhos.forEach(function (t) {
+        var nomeStatus = { pronto: "✔ Pronto", erro: "✖ Erro", fila: "⏳ Na fila", processando: "⏳ " + (t.etapa || "Editando"), enviando: "⏳ Recebendo" }[t.status] || t.status;
+        lista.appendChild(el("div", { classe: "mkt-ed-item" }, [
+          t.quadros && t.quadros[0] ? el("img", { src: "/midia/" + t.quadros[0], alt: "" }) : null,
+          el("div", { classe: "info" }, [el("b", { texto: nomeStatus }), el("br"), document.createTextNode(dataBonita(t.criadoEm) + (t.duracaoFinal ? " · " + edSegundos(t.duracaoFinal) : ""))]),
+          el("button", { type: "button", texto: "Abrir", onclick: function () {
+            $("edComandos").value = t.comandos || ""; edMostrar(t); window.scrollTo({ top: 0, behavior: "smooth" });
+            if (t.status !== "pronto" && t.status !== "erro") edAcompanhar(t.id);
+          } })
+        ]));
+      });
+    });
+  }
+  $("edArquivo").addEventListener("change", function (e) {
+    var f = (e.target.files || [])[0]; e.target.value = "";
+    if (!f) return;
+    clearTimeout(ed.timer); $("edResultado").hidden = true; edNota("Enviando o vídeo…");
+    var x = new XMLHttpRequest();
+    x.open("POST", "/api/mkt/editor/enviar?comandos=" + encodeURIComponent($("edComandos").value) + "&opcoes=" + encodeURIComponent(JSON.stringify(edOpcoes())));
+    x.setRequestHeader("x-herupu-senha", senha);
+    x.upload.onprogress = function (ev) { if (ev.lengthComputable) edNota("Enviando o vídeo: " + Math.round(ev.loaded / ev.total * 100) + "%"); };
+    x.onload = function () {
+      var j = {}; try { j = JSON.parse(x.responseText); } catch (er) { /* ok */ }
+      if (x.status !== 200) { edNota(j.erro || (x.status === 413 ? "Vídeo grande demais para o servidor (confira o client_max_body_size do nginx)." : "Erro " + x.status)); return; }
+      edMostrar(j); edAcompanhar(j.id); edCarregar();
+    };
+    x.onerror = function () { edNota("Falha no envio. Confira a internet e tente de novo."); };
+    x.send(f);
+  });
+  $("edRefazer").addEventListener("click", function () {
+    if (!ed.atual) return;
+    api("editor/refazer", { id: ed.atual.id, comandos: $("edComandos").value, opcoes: edOpcoes() })
+      .then(function (t) { edMostrar(t); edAcompanhar(t.id); })
+      .catch(function (err) { edNota(err.message); });
+  });
+  $("edCriarPost").addEventListener("click", function () {
+    var t = ed.atual;
+    if (!t || !t.video) return;
+    limparEditor();
+    estado.video = t.video; estado.quadros = t.quadros || []; estado.duracao = t.duracaoFinal || 0;
+    $("formato").value = "reels";
+    $("redeInstagram").checked = true; $("redeFacebook").checked = true; $("redeTiktok").checked = true;
+    if (t.legenda) $("legenda").value = t.legenda;
+    if (t.gancho) $("tema").value = t.gancho;
+    var nota = $("notaVideo"); nota.hidden = false; nota.textContent = "Vídeo do Editor IA (" + edSegundos(t.duracaoFinal || 0) + "). Vai como Reel no Instagram e Facebook e como vídeo no TikTok.";
+    contar(); desenharMidias(); abrirAba("novo");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
+  $("edArquivoTrilha").addEventListener("change", function (e) {
+    var f = (e.target.files || [])[0]; e.target.value = "";
+    if (!f) return;
+    var nome = f.name.replace(/\.[^.]+$/, "");
+    edNota("Enviando a música…");
+    var x = new XMLHttpRequest();
+    x.open("POST", "/api/mkt/editor/trilha?nome=" + encodeURIComponent(nome));
+    x.setRequestHeader("x-herupu-senha", senha);
+    x.onload = function () {
+      var j = {}; try { j = JSON.parse(x.responseText); } catch (er) { /* ok */ }
+      edNota(x.status === 200 ? "✔ Trilha adicionada." : (j.erro || "Erro " + x.status));
+      edCarregar();
+    };
+    x.onerror = function () { edNota("Falha no envio da música."); };
+    x.send(f);
+  });
+  document.querySelector('[data-aba="editor"]').addEventListener("click", function () {
+    edCarregar().catch(function (err) { aviso(err.message); });
+    var id = ""; try { id = localStorage.getItem(ED_ATUAL) || ""; } catch (e) { /* ok */ }
+    if (id && !ed.atual) edAcompanhar(id);
+  });
 
   // ------------------------------------------------------------ início
   if (senha) carregar().then(abrirEscolha).catch(function (err) { sair(); aviso(err.message, "avisoLogin"); });

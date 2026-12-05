@@ -138,3 +138,31 @@ Ajustes → Google Drive → Conectar. Depois disso o agente:
   Imagens fora de "Fundos limpos" são artes prontas (entram inteiras no Reel). Pastas "versão antiga" são ignoradas.
   Apagou ou moveu no Drive → sai dos modelos na próxima sincronização.
 - **Salva no Drive** tudo que cria: "HERUPU LEGENDÁRIO / Posts gerados / AAAA-MM".
+
+## Editor de vídeo IA (aba 🎬 Editor do Marketing)
+Grave o vídeo bruto no celular e envie pela aba **🎬 Editor**. O LEGENDÁRIO devolve o Reels pronto, no próprio servidor, grátis e sem Claude:
+corta as pausas, legenda palavra por palavra (palavra falada em destaque), zoom nos cortes, gancho no início, selo HERUPU,
+trilha que abaixa quando você fala, animações dos comandos `/animar` e o Leão HERUPU no fim. Depois é só tocar em
+**Criar post com este vídeo** (a IA já deixa a legenda pronta) e seguir como qualquer Reel.
+
+Comandos (um por linha, no campo Comandos):
+```
+/animar mapa-rota 0:12 Técnico a caminho · Chega em 15 min
+/animar jornal HERUPU chega ao Brasil inteiro
+/animar lista Por que instalar câmeras: Proteção 24h; Ver pelo celular; Alarme no app
+/animar desmonta Sistema solar: Placas; Inversor; Cabos; Quadro
+/animar pagina-3d Peça o técnico pelo app
+gancho: Seu celular pode te dar serviço hoje
+chamada: Baixe o HERUPU Cliente
+sem trilha · sem cortes · sem zoom · sem legenda · sem leão · legenda amarela
+```
+Sem tempo e sem texto, a IA escolhe onde a animação entra e escreve o texto. Trilhas: envie MP3 sem direitos autorais na própria aba.
+
+Instalação (uma vez) — transcrição com faster-whisper num ambiente Python só dele:
+```
+sudo apt-get install -y ffmpeg python3-venv
+sudo python3 -m venv /opt/herupu-whisper
+sudo /opt/herupu-whisper/bin/pip install faster-whisper
+```
+Na primeira edição o modelo `small` (~460 MB) é baixado sozinho. 1 minuto de vídeo leva alguns minutos (um vídeo por vez).
+Opcional no `.env`: `EDITOR_WHISPER_MODELO=base` (mais rápido, menos preciso), `EDITOR_SILENCIO_DB=-35`, `EDITOR_SILENCIO_SEG=0.5`.

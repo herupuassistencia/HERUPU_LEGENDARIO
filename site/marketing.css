@@ -103,3 +103,15 @@
 .mkt-passos a { color: var(--azul-vivo); }
 .mkt-passos code { word-break: break-all; }
 .mkt-passos .botao { padding: 4px 10px; font-size: 12px; min-height: 0; margin-left: 4px; }
+
+/* Editor de vídeo IA */
+.mkt-ed-video { width: 100%; max-height: 70vh; border-radius: 12px; background: #000; margin-top: 10px; }
+.mkt-atalhos { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.mkt-atalhos button { padding: 7px 11px; border-radius: 999px; border: 1px solid var(--borda); background: transparent; color: var(--suave); font: inherit; font-size: 12px; cursor: pointer; }
+.mkt-ed-item { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--borda); font-size: 13px; }
+.mkt-ed-item img { width: 54px; height: 96px; object-fit: cover; border-radius: 8px; background: #000; }
+.mkt-ed-item .info { flex: 1; }
+.mkt-ed-item button { padding: 7px 10px; border-radius: 8px; border: 1px solid var(--borda); background: transparent; color: var(--texto); font: inherit; font-size: 12px; cursor: pointer; }
+.mkt-ed-trilha { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--borda); font-size: 14px; }
+.mkt-ed-trilha button { border: 0; background: transparent; color: #ff8a8a; font: inherit; cursor: pointer; }
+a.botao.largo { display: block; text-align: center; text-decoration: none; box-sizing: border-box; }

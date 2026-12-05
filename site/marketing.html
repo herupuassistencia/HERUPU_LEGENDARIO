@@ -40,6 +40,7 @@
       <button type="button" data-aba="posts" aria-selected="true">Posts</button>
       <button type="button" data-aba="piloto" aria-selected="false">🤖 Piloto</button>
       <button type="button" data-aba="criar" aria-selected="false">✦ Criar</button>
+      <button type="button" data-aba="editor" aria-selected="false">🎬 Editor</button>
       <button type="button" data-aba="estrategia" aria-selected="false">✦ Estratégia</button>
       <button type="button" data-aba="novo" aria-selected="false">Novo</button>
       <button type="button" data-aba="comentarios" aria-selected="false">Comentários</button>
@@ -159,6 +160,52 @@
       <section class="painel">
         <h2 class="titulo-secao">KITS ANTERIORES</h2>
         <div id="listaKits"></div>
+      </section>
+    </main>
+
+    <main class="mkt-vista" id="aba-editor" hidden>
+      <section class="painel">
+        <h2 class="titulo-secao">EDITOR DE VÍDEO IA</h2>
+        <p class="nota">Grave o vídeo bruto no celular e envie aqui. O LEGENDÁRIO corta as pausas, põe legenda palavra por palavra, zoom nos cortes, gancho no início, trilha, as animações que você pedir e o Leão HERUPU no fim. Roda no servidor, sem Claude.</p>
+        <div class="mkt-redes">
+          <label class="linha-check"><input type="checkbox" id="edCortar" checked> Cortar pausas</label>
+          <label class="linha-check"><input type="checkbox" id="edLegenda" checked> Legenda</label>
+          <label class="linha-check"><input type="checkbox" id="edZoom" checked> Zoom</label>
+          <label class="linha-check"><input type="checkbox" id="edFinal" checked> Leão no fim</label>
+        </div>
+        <label for="edCor">Destaque da legenda</label>
+        <select id="edCor"><option value="verde">Verde HERUPU</option><option value="amarela">Amarela</option><option value="branca">Sem destaque (branca)</option></select>
+        <label for="edTrilha">Trilha</label>
+        <select id="edTrilha"><option value="auto">Sortear das minhas trilhas</option><option value="nenhuma">Sem trilha</option></select>
+        <label for="edChamada">Chamada do Leão no fim</label>
+        <input id="edChamada" type="text" maxlength="40" placeholder="Ex.: Baixe o HERUPU Cliente">
+        <label for="edComandos">Comandos (um por linha)</label>
+        <textarea id="edComandos" rows="5" placeholder="/animar mapa-rota 0:12 Técnico a caminho · Chega em 15 min&#10;/animar lista Como funciona: Abra o chamado; Escolha o serviço; Técnico aceita&#10;gancho: Seu celular pode te dar serviço hoje"></textarea>
+        <div class="mkt-atalhos" id="edAtalhos"></div>
+        <p class="nota">Animações: <b>mapa-rota</b> (Título · detalhe), <b>jornal</b> (manchete), <b>lista</b> e <b>desmonta</b> (Título: item; item; item), <b>pagina-3d</b> (frase). Sem tempo (0:12) e sem texto, a IA escolhe onde entra e escreve o texto. Também vale: sem trilha, sem cortes, sem zoom, legenda amarela, gancho: …, chamada: …</p>
+        <label class="botao largo principal mkt-upload">🎬 ENVIAR VÍDEO BRUTO E EDITAR
+          <input type="file" id="edArquivo" accept="video/*" hidden>
+        </label>
+        <p class="nota" id="edNota" hidden></p>
+        <div id="edResultado" hidden>
+          <video id="edVideo" controls playsinline class="mkt-ed-video"></video>
+          <p class="nota" id="edResumo"></p>
+          <button type="button" class="botao largo principal" id="edCriarPost">✦ CRIAR POST COM ESTE VÍDEO</button>
+          <button type="button" class="botao largo" id="edRefazer">↻ REFAZER COM OS COMANDOS ACIMA</button>
+          <a class="botao largo" id="edBaixar" download>⬇ BAIXAR O VÍDEO</a>
+        </div>
+      </section>
+      <section class="painel">
+        <h2 class="titulo-secao">TRILHAS</h2>
+        <p class="nota">Músicas de fundo sem direitos autorais (ex.: Biblioteca de áudio do YouTube, Pixabay Music). O volume abaixa sozinho quando você fala.</p>
+        <label class="botao largo mkt-upload">+ ENVIAR MÚSICA (MP3)
+          <input type="file" id="edArquivoTrilha" accept="audio/*" hidden>
+        </label>
+        <div id="edTrilhas"></div>
+      </section>
+      <section class="painel">
+        <h2 class="titulo-secao">ÚLTIMAS EDIÇÕES</h2>
+        <div id="edLista"></div>
       </section>
     </main>
 

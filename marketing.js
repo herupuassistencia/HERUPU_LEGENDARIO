@@ -1639,6 +1639,17 @@ module.exports = function criarMarketing({ chamarCerebro: cerebroGratis, enviarJ
       salvar();
       return enviarJson(res, 200, Object.assign({}, db.config, { pexels: db.config.pexels ? "configurada" : "", pixabay: db.config.pixabay ? "configurada" : "" }));
     }
+    // editor de vídeo IA (editor.js)
+    if (url.startsWith("/api/mkt/editor/")) {
+      if (!editor) return enviarJson(res, 503, { erro: "Editor indisponível no servidor (rode: apt-get install -y ffmpeg e npm install)." });
+      if (url === "/api/mkt/editor/lista") return enviarJson(res, 200, { trabalhos: editor.lista(), trilhas: editor.listarTrilhas(), animacoes: editor.animacoes });
+      if (url === "/api/mkt/editor/estado") {
+        const t = editor.estado(corpo.id);
+        return t ? enviarJson(res, 200, t) : enviarJson(res, 404, { erro: "Edição não encontrada." });
+      }
+      if (url === "/api/mkt/editor/refazer") return enviarJson(res, 200, editor.refazer(String(corpo.id || ""), corpo.comandos, corpo.opcoes));
+      if (url === "/api/mkt/editor/trilha-excluir") return enviarJson(res, 200, { trilhas: editor.excluirTrilha(corpo.nome) });
+    }
     return enviarJson(res, 404, { erro: "rota de marketing desconhecida" });
   }
 
@@ -1659,7 +1670,18 @@ module.exports = function criarMarketing({ chamarCerebro: cerebroGratis, enviarJ
       enviarJson(res, 200, { ok: true, clipe: arq });
     });
   }
+  // editor de vídeo IA: corta pausas, legenda palavra por palavra, zoom, trilha, /animar e Leão HERUPU
+  let editor = null;
+  try { editor = require("./editor")({ DIR_DADOS, DIR_MIDIA, iaJson }); } catch (e) { console.log("[HERUPU] editor indisponível:", e.message); }
+  function rotaEditorArquivo(req, res, tipo) {
+    const auth = autorizado(req);
+    if (!auth.ok) { req.resume(); return enviarJson(res, auth.status, { erro: auth.erro }); }
+    if (!editor) { req.resume(); return enviarJson(res, 503, { erro: "Editor indisponível no servidor." }); }
+    if (tipo === "video") editor.receberVideo(req, res, enviarJson); else editor.receberTrilha(req, res, enviarJson);
+  }
   function rotear(req, res, url) {
+    if (req.method === "POST" && url === "/api/mkt/editor/enviar") { rotaEditorArquivo(req, res, "video"); return true; }
+    if (req.method === "POST" && url === "/api/mkt/editor/trilha") { rotaEditorArquivo(req, res, "trilha"); return true; }
     if (req.method === "POST" && url === "/api/mkt/clipe") { receberClipe(req, res); return true; }
     if (req.method === "POST" && url === "/api/mkt/modelo-video") { receberModeloVideo(req, res); return true; }
     if (req.method === "POST" && url === "/api/mkt/video-post") { receberVideoPost(req, res); return true; }
