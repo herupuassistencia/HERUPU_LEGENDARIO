@@ -1137,6 +1137,45 @@ module.exports = function criarMarketing({ chamarCerebro: cerebroGratis, enviarJ
       "\"imagens\": [{\"prompt\": \"prompt do Gemini\", \"texto\": \"título da arte\"}], \"legenda_instagram\": \"...\", \"legenda_facebook\": \"...\", \"legenda_tiktok\": \"...\", \"hashtags\": [\"#...\"], \"dica\": \"1 dica de edição/postagem\"}]}";
   }
   const novoIdKit = () => crypto.randomBytes(5).toString("hex");
+  // ------------------------------------------------------------ KIT VITRINE (TikTok Shop afiliado, dez/2026)
+  // Roteiro de vídeo com MOVIMENTO e FALA (o TikTok Shop pune imagem parada), legenda, status do WhatsApp e falas para a live.
+  db.vitrine = db.vitrine || [];
+  async function kitVitrine({ produto, detalhes, temProduto, quantidade }) {
+    produto = String(produto || "").trim().slice(0, 200);
+    if (!produto) throw new Error("Escreva o nome do produto.");
+    const n = Math.min(Math.max(Number(quantidade) || 3, 1), 3);
+    const ja = db.vitrine.filter((k) => k.produto.toLowerCase() === produto.toLowerCase()).flatMap((k) => k.itens.map((i) => "- " + i.gancho)).slice(0, 15).join("\n");
+    const sistema =
+      "Você é roteirista de vídeos que VENDEM no TikTok Shop, para o Aécio (@jaeciojr), técnico de segurança eletrônica e automação em Macapá-AP, " +
+      "que vende como AFILIADO câmeras de segurança e itens de casa inteligente. O diferencial dele: é técnico de verdade, instala isso no dia a dia. " +
+      "Mascote da marca: o " + LEAO_DESC + " (pode abrir ou fechar o vídeo, nunca o vídeo inteiro).\n" +
+      "REGRAS DO TIKTOK SHOP (obrigatórias): vídeo com movimento real e fala, NUNCA imagem parada ou slide; o produto aparece de verdade nas mãos/instalado; " +
+      "nada de promessa exagerada ou falsa ('100% seguro', 'nunca falha', 'o mais barato do Brasil'), nada de preço fixo (muda toda hora: diga 'veja o preço no carrinho'), " +
+      "NUNCA mande sair do TikTok (sem WhatsApp, sem link externo, sem 'chama no direct para comprar'); a compra é pelo carrinho laranja.\n" +
+      (temProduto ? "Ele TEM o produto em mãos: filme unboxing, instalação, teste real, visão noturna, app no celular.\n"
+        : "Ele AINDA NÃO TEM o produto: use tela do app/celular, ele falando para a câmera com o produto da vitrine na tela, situações do dia a dia de técnico, e sugira pedir amostra grátis.\n") +
+      "Cada vídeo: 15 a 35 s, vertical, gancho que prende nos 2 primeiros segundos, 4 a 7 cenas curtas, chamada final 'toque no carrinho laranja'. " +
+      "Ângulos diferentes entre os vídeos: problema→solução, demonstração/teste, opinião de técnico, comparativo, unboxing, erro comum de instalação.\n" +
+      "Responda só JSON: {\"itens\": [{\"titulo\": \"...\", \"angulo\": \"...\", \"duracao\": \"ex. 25 s\", \"gancho\": \"fala dos 2 primeiros segundos\", " +
+      "\"cenas\": [{\"tempo\": \"0-2s\", \"filmar\": \"o que filmar e como (close, mão, tela do celular...)\", \"tela\": \"texto curto na tela\", \"fala\": \"o que ele fala\"}], " +
+      "\"legenda_tiktok\": \"1 a 3 linhas com 2 ou 3 palavras de busca e a chamada do carrinho\", \"hashtags\": [\"5 hashtags sem acento\"], " +
+      "\"status_whatsapp\": \"texto curto para o status do WhatsApp, com [LINK] onde vai o link do produto no TikTok Shop\", " +
+      "\"live\": [\"3 frases para falar desse produto numa live\"], \"cuidado\": \"1 coisa que ele NÃO deve dizer ou mostrar\"}]}";
+    const j = await iaJson(sistema, `Produto da vitrine: ${produto}\n${detalhes ? "Detalhes/observações: " + String(detalhes).slice(0, 600) + "\n" : ""}` +
+      (ja ? "Ganchos já usados para este produto (NÃO repetir):\n" + ja + "\n" : "") + `Crie ${n} vídeo(s) com ângulos diferentes.`, 0.9);
+    const itens = [].concat(j.itens || []).slice(0, n).map((x) => ({
+      id: novoIdKit(), titulo: String(x.titulo || "").slice(0, 80), angulo: String(x.angulo || "").slice(0, 60), duracao: String(x.duracao || "").slice(0, 20),
+      gancho: String(x.gancho || "").slice(0, 200),
+      cenas: [].concat(x.cenas || []).slice(0, 8).map((c) => ({ tempo: String(c.tempo || "").slice(0, 15), filmar: String(c.filmar || "").slice(0, 300), tela: String(c.tela || "").slice(0, 90), fala: String(c.fala || "").slice(0, 300) })),
+      tiktok: comTags(x.legenda_tiktok || "", tagsLimpas(x.hashtags, x.legenda_tiktok)),
+      status: String(x.status_whatsapp || "").slice(0, 700), live: [].concat(x.live || []).map((t) => String(t).slice(0, 250)).slice(0, 4),
+      cuidado: String(x.cuidado || "").slice(0, 250),
+    })).filter((i) => i.cenas.length);
+    if (!itens.length) throw new Error("A IA não devolveu o roteiro agora. Tente de novo em 1 minuto.");
+    const k = { id: novoIdKit(), produto, criadoEm: new Date().toISOString(), itens };
+    db.vitrine.unshift(k); db.vitrine = db.vitrine.slice(0, 40); salvar();
+    return k;
+  }
   // monta o kit: n itens do segmento, legendas para cada conta da rota (textos diferentes) e TikTok
   async function kitCriacao({ foco, formato, quantidade, contaId, base }) {
     const FORMS = ["reels", "imagem", "carrossel"];
@@ -1253,6 +1292,7 @@ module.exports = function criarMarketing({ chamarCerebro: cerebroGratis, enviarJ
   if (typeof db.config.piloto.tiktokPorDia !== "number") db.config.piloto.tiktokPorDia = 15; // teto do TikTok para posts pela API
   // versão anterior (1 post por horário, foco fixo): passa para arte + Reel em rodízio dos segmentos
   if (!db.config.piloto.rodizio) Object.assign(db.config.piloto, { rodizio: PILOTO_PADRAO.rodizio, horarios: PILOTO_PADRAO.horarios });
+  if (!db.config.piloto.semArteTiktok) { db.config.piloto.tiktokArtes = false; db.config.piloto.semArteTiktok = new Date().toISOString(); }
   if (typeof db.config.piloto.umPorDia !== "boolean") db.config.piloto.umPorDia = true; // 1 segmento por dia
   db.piloto = db.piloto || { tentativas: {}, log: [] };
   const cfgP = () => db.config.piloto;
@@ -1349,6 +1389,8 @@ module.exports = function criarMarketing({ chamarCerebro: cerebroGratis, enviarJ
     const rota = resolverRota(v.foco);
     // TikTok: uma conta só, ligado ou desligado por segmento; a conta pessoal só vai se você ligar "também no TikTok"
     p.redes = cfgP().redes.filter((r) => PUBLICADORES[r] && !(r === "tiktok" && (v.semTiktok || (!v.pessoal && !rota.tiktok))));
+    // TikTok só recebe Reel de verdade; arte parada virando "vídeo" é punida pelo TikTok Shop
+    if (v.formato !== "reels" && cfgP().tiktokArtes === false) p.redes = p.redes.filter((r) => r !== "tiktok");
     if (!p.redes.length) p.redes = ["instagram"];
     const avisos = [];
     if (v.pessoal) {
@@ -1669,6 +1711,9 @@ module.exports = function criarMarketing({ chamarCerebro: cerebroGratis, enviarJ
       return enviarJson(res, 200, guardarKit(itens, "painel"));
     }
     if (url === "/api/mkt/kits") return enviarJson(res, 200, { kits: db.kits });
+    if (url === "/api/mkt/vitrine") return enviarJson(res, 200, await kitVitrine({ produto: corpo.produto, detalhes: corpo.detalhes, temProduto: Boolean(corpo.temProduto), quantidade: corpo.quantidade }));
+    if (url === "/api/mkt/vitrines") return enviarJson(res, 200, { kits: db.vitrine });
+    if (url === "/api/mkt/vitrine-excluir") { db.vitrine = db.vitrine.filter((k) => k.id !== String(corpo.id || "")); salvar(); return enviarJson(res, 200, { ok: true }); }
     if (url === "/api/mkt/kit-excluir") { db.kits = db.kits.filter((k) => k.id !== String(corpo.id || "")); salvar(); return enviarJson(res, 200, { ok: true }); }
     if (url === "/api/mkt/kit-post") {
       const p = acharPost(String(corpo.id || ""));

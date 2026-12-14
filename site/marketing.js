@@ -1028,6 +1028,65 @@
   });
   document.querySelector('[data-aba="criar"]').addEventListener("click", function () { desenharKitConta(); carregarKits(); });
 
+  // ------------------------------------------------------------ kit vitrine (TikTok Shop afiliado)
+  function textoTodoVitrine(it) {
+    var t = ["== " + (it.titulo || it.gancho) + " · " + (it.angulo || "") + " · " + (it.duracao || "") + " ==", "Gancho: " + it.gancho];
+    (it.cenas || []).forEach(function (c, i) { t.push("\nCena " + (i + 1) + " (" + c.tempo + ")\nFilmar: " + c.filmar + (c.tela ? "\nTela: " + c.tela : "") + (c.fala ? "\nFala: " + c.fala : "")); });
+    t.push("\n[Legenda TikTok]\n" + it.tiktok);
+    if (it.status) t.push("\n[Status WhatsApp]\n" + it.status);
+    return t.join("\n");
+  }
+  function desenharItemVitrine(it, k) {
+    var box = el("article", { classe: "mkt-card mkt-kit" }, [
+      el("div", { classe: "topo-card" }, [
+        el("span", {}, [el("span", { classe: "selo selo-formato", texto: it.angulo || "vídeo" }), it.duracao ? el("span", { classe: "selo selo-formato", texto: it.duracao }) : null]),
+        el("span", { classe: "quando", texto: k.produto })
+      ]),
+      it.titulo ? el("strong", { texto: it.titulo }) : null,
+      el("p", { classe: "gancho", texto: "Gancho (2 s): " + it.gancho })
+    ]);
+    box.appendChild(el("h4", { texto: "🎬 Cenas para filmar" }));
+    (it.cenas || []).forEach(function (c, i) {
+      box.appendChild(el("div", { classe: "mkt-copia" }, [
+        el("div", { classe: "rotulo" }, [el("strong", { texto: "Cena " + (i + 1) + " · " + c.tempo })]),
+        el("p", { texto: "📱 Filmar: " + c.filmar }),
+        c.tela ? el("p", { texto: "🔤 Tela: " + c.tela }) : null,
+        c.fala ? el("p", { texto: "🗣 Fala: " + c.fala }) : null
+      ]));
+    });
+    box.appendChild(blocoCopia("Legenda do TikTok", it.tiktok, "· marque o produto no carrinho ao postar"));
+    box.appendChild(blocoCopia("Status do WhatsApp", it.status, "· troque [LINK] pelo link do produto"));
+    if ((it.live || []).length) box.appendChild(blocoCopia("Falas para a live", it.live.join("\n")));
+    if (it.cuidado) box.appendChild(el("p", { classe: "nota", texto: "⚠ Cuidado: " + it.cuidado }));
+    box.appendChild(el("div", { classe: "acoes" }, [el("button", { classe: "botao", type: "button", texto: "Copiar roteiro todo", onclick: function (e) { copiar(textoTodoVitrine(it), e.target); } })]));
+    return box;
+  }
+  function carregarVitrine() {
+    return api("vitrines").then(function (j) {
+      var box = $("listaVitrine"); box.textContent = "";
+      var kits = j.kits || [];
+      if (!kits.length) { box.appendChild(el("p", { classe: "nota", texto: "Nenhum roteiro ainda." })); return; }
+      kits.forEach(function (k) {
+        var d = el("details", {}, [el("summary", { texto: dataBonita(k.criadoEm) + " · " + k.produto + " · " + k.itens.length + " vídeo(s)" })]);
+        d.addEventListener("toggle", function () { if (d.open && d.children.length === 1) k.itens.forEach(function (it) { d.appendChild(desenharItemVitrine(it, k)); }); });
+        box.appendChild(d);
+      });
+    }).catch(function (err) { aviso(err.message); });
+  }
+  $("btnVitrine").addEventListener("click", function (e) {
+    var produto = $("vitProduto").value.trim();
+    if (!produto) return aviso("Escreva o nome do produto da vitrine.");
+    var volta = ocupado(e.target, "Escrevendo os roteiros (até 1 min)…");
+    var out = $("saidaVitrine"); out.textContent = "";
+    api("vitrine", { produto: produto, detalhes: $("vitDetalhes").value, temProduto: $("vitTem").checked, quantidade: Number($("vitQtd").value) }).then(function (k) {
+      k.itens.forEach(function (it) { out.appendChild(desenharItemVitrine(it, k)); });
+      aviso("✔ Roteiros prontos: filme as cenas e use a legenda no TikTok.");
+      out.scrollIntoView({ behavior: "smooth" });
+      return carregarVitrine();
+    }).catch(function (err) { aviso(err.message); }).then(volta);
+  });
+  document.querySelector('[data-aba="criar"]').addEventListener("click", carregarVitrine);
+
   // ------------------------------------------------------------ conta Google PRO (Gemini)
   function desenharGemini(g) {
     if (!g) return;

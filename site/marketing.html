@@ -131,6 +131,23 @@
 
     <main class="mkt-vista" id="aba-criar" hidden>
       <section class="painel">
+        <h2 class="titulo-secao">🛒 KIT VITRINE · TIKTOK SHOP</h2>
+        <p class="nota">Roteiro de vídeo que vende como afiliado: o que filmar em cada cena, o que falar, texto da tela, legenda do TikTok, texto para o status do WhatsApp e falas para a live. Sempre com movimento e fala (imagem parada é punida pelo TikTok Shop). O link do produto você põe no app do TikTok ao postar.</p>
+        <label for="vitProduto">Produto da vitrine</label>
+        <input id="vitProduto" type="text" maxlength="200" placeholder="Ex.: Câmera Wi-Fi externa 360° com visão noturna">
+        <label for="vitDetalhes">Detalhes (opcional)</label>
+        <textarea id="vitDetalhes" rows="2" maxlength="600" placeholder="Ex.: funciona com Alexa, app Tuya, ideal para portão"></textarea>
+        <label><input type="checkbox" id="vitTem"> Tenho o produto em mãos para filmar</label>
+        <label for="vitQtd">Quantos vídeos</label>
+        <select id="vitQtd"><option>1</option><option>2</option><option selected>3</option></select>
+        <button type="button" class="botao principal largo" id="btnVitrine">🛒 GERAR ROTEIROS DA VITRINE</button>
+      </section>
+      <div id="saidaVitrine"></div>
+      <section class="painel">
+        <h2 class="titulo-secao">ROTEIROS DA VITRINE ANTERIORES</h2>
+        <div id="listaVitrine"></div>
+      </section>
+      <section class="painel">
         <h2 class="titulo-secao">KIT DE CRIAÇÃO (COPIAR E COLAR)</h2>
         <p class="nota">O agente escreve os prompts para você criar no <strong>Google Flow / Veo</strong> (vídeo) e no <strong>Gemini / Nano Banana</strong> (imagem) com a conta PRO, e entrega as legendas completas de cada rede e de cada conta, com as 5 hashtags. Nada se repete com o que já saiu. Depois de criar, toque em <strong>Já criei</strong> para anexar e agendar.</p>
         <label for="kitFoco">Segmento</label>
