@@ -903,6 +903,109 @@ module.exports = function criarMarketing({ chamarCerebro: cerebroGratis, enviarJ
     m.usos = (m.usos || 0) + 1; m.ultimoUso = new Date().toISOString();
     return m;
   }
+  // ------------------------------------------------------------ FICHAS + ESCOLHA POR ASSUNTO (dez/2026)
+  // Antes o fundo era sorteado só pelo segmento, e a imagem não batia com o texto. Agora:
+  // 1) a IA olha cada modelo uma vez e escreve uma "ficha" do que aparece nele;
+  // 2) para cada post, a IA escolhe os modelos cuja ficha combina com o assunto (ou nenhum);
+  // 3) sem modelo que combine, a cena usa a busca do roteiro (banco grátis) ou o fundo da marca, nunca uma imagem aleatória.
+  const quadroDe = (entrada, segundo, destino) => new Promise((ok) => require("child_process").execFile("ffmpeg",
+    ["-y", "-loglevel", "error", "-ss", String(segundo), "-i", entrada, "-frames:v", "1", "-vf", "scale=640:-2", "-q:v", "4", destino], { timeout: 60000 }, (e) => ok(!e && fs.existsSync(destino))));
+  async function duracaoDe(arq) {
+    return new Promise((ok) => require("child_process").execFile("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", arq], { timeout: 30000 },
+      (e, out) => ok(e ? 0 : Number(String(out).trim()) || 0)));
+  }
+  // imagens (base64) para a IA olhar: a própria imagem, ou quadros de um vídeo
+  async function quadrosParaIA(arquivo, n = 1) {
+    const ent = path.join(DIR_MIDIA, path.basename(arquivo));
+    if (!fs.existsSync(ent)) return [];
+    if (!/\.mp4$/i.test(ent)) {
+      const tmp = path.join(DIR_MIDIA, "tmp-" + crypto.randomBytes(6).toString("hex") + ".jpg");
+      const ok = await quadroDe(ent, 0, tmp);
+      const dado = ok ? fs.readFileSync(tmp) : fs.readFileSync(ent); if (ok) fs.rm(tmp, () => {});
+      return [{ inline_data: { mime_type: "image/jpeg", data: dado.toString("base64") } }];
+    }
+    const dur = await duracaoDe(ent) || 6, partes = [];
+    for (let i = 0; i < n; i++) {
+      const tmp = path.join(DIR_MIDIA, "tmp-" + crypto.randomBytes(6).toString("hex") + ".jpg");
+      if (await quadroDe(ent, ((dur * (i + 1)) / (n + 1)).toFixed(2), tmp)) { partes.push({ inline_data: { mime_type: "image/jpeg", data: fs.readFileSync(tmp).toString("base64") } }); fs.rm(tmp, () => {}); }
+    }
+    return partes;
+  }
+  async function olharJson(sistema, partes, pedido) {
+    const r = await chamarCerebro({
+      systemInstruction: { parts: [{ text: sistema }] },
+      contents: [{ role: "user", parts: partes.concat([{ text: pedido }]) }],
+      generationConfig: { responseMimeType: "application/json", temperature: 0.2 },
+    });
+    if (!r.ok) throw new Error(r.erro || "IA indisponível");
+    const b = String(r.texto || "");
+    return JSON.parse(b.slice(b.indexOf("{"), b.lastIndexOf("}") + 1));
+  }
+  let fichasOcupado = false;
+  async function fazerFichas(max = 6) {
+    if (fichasOcupado) return 0;
+    fichasOcupado = true; let feitas = 0;
+    try {
+      const pend = db.modelos.filter((m) => !m.ficha && (m.fichaFalhas || 0) < 3 && fs.existsSync(path.join(DIR_MIDIA, m.arquivo))).slice(0, max);
+      for (const m of pend) {
+        try {
+          const partes = await quadrosParaIA(m.arquivo, 3);
+          if (!partes.length) throw new Error("sem quadro");
+          const j = await olharJson("Você cataloga imagens e vídeos de um banco de mídia de uma empresa de serviços (energia solar, segurança eletrônica, elétrica, técnicos, sistemas). Descreva só o que aparece de verdade.",
+            partes, (m.tipo === "video" ? "Estes são quadros de um vídeo. " : "") +
+            "Responda só JSON: {\"ficha\": \"até 30 palavras: o que aparece (pessoas, objetos, equipamentos, lugar, ação, se tem texto escrito)\", \"assunto\": \"2 a 5 palavras-chave\"}");
+          m.ficha = (String(j.ficha || "").trim() + (j.assunto ? " | " + String(j.assunto).trim() : "")).slice(0, 300);
+          if (!j.ficha) throw new Error("ficha vazia");
+          feitas++;
+        } catch (e) { m.fichaFalhas = (m.fichaFalhas || 0) + 1; console.log("[HERUPU] ficha do modelo:", e.message); }
+        salvar();
+      }
+    } finally { fichasOcupado = false; }
+    if (feitas) console.log(`[HERUPU] fichas: ${feitas} modelo(s) catalogado(s).`);
+    return feitas;
+  }
+  setTimeout(() => fazerFichas(10).catch(() => {}), 90e3).unref();
+  setInterval(() => fazerFichas(6).catch(() => {}), 10 * 60e3).unref();
+
+  // a IA escolhe, entre os modelos do segmento (com ficha), os que combinam com ESTE post. Nada combina = lista vazia.
+  async function combinarModelos(p, foco, nCenas) {
+    const vazio = { geral: [], cenas: [], vitrine: null };
+    const ok = (m) => m.ficha && fs.existsSync(path.join(DIR_MIDIA, m.arquivo)) && (m.foco === foco || (m.foco || "todos") === "todos");
+    const cand = db.modelos.filter(ok).sort((a, b) => (a.usos || 0) - (b.usos || 0)).slice(0, 60);
+    if (!cand.length) return vazio;
+    const lista = cand.map((m, i) => `${i}: [${m.pronta ? "arte pronta com texto" : m.tipo}] ${m.ficha}`).join("\n");
+    const cenas = cenasDe(p).slice(0, nCenas || 7).map((c, i) => `cena ${i}: tela "${c.tela || ""}" · fala "${c.fala || ""}"${c.visual ? " · visual: " + c.visual : ""}`).join("\n");
+    try {
+      const j = await iaJson(
+        "Você é o editor de arte da HERUPU. Escolha fundos que mostram EXATAMENTE o assunto do post. Seja rigoroso: " +
+        "se a imagem mostra outro serviço, outro equipamento ou outro assunto, NÃO escolha. É melhor não usar nenhuma do que usar uma que confunde.",
+        `POST\nAssunto: ${p.tema || ""}\nGancho: ${p.gancho || ""}\nIdeia da arte: ${p.ideiaImagem || ""}\nLegenda (início): ${String(p.legenda || "").slice(0, 300)}\n` +
+        (nCenas ? `Cenas do Reel:\n${cenas}\n` : "") + `\nMODELOS DISPONÍVEIS:\n${lista}\n\n` +
+        "Responda só JSON: {\"geral\": [números das mídias (não 'arte pronta') que combinam com o post, melhor primeiro; [] se nenhuma], " +
+        "\"cenas\": [para cada cena, o número da mídia (não 'arte pronta') que combina com AQUELA cena, ou null], \"vitrine\": número de uma 'arte pronta' do mesmo assunto, ou null}", 0.2);
+      const pega = (n) => (Number.isInteger(n) && cand[n]) ? cand[n] : null;
+      return {
+        geral: [].concat(j.geral || []).map(pega).filter((m) => m && !m.pronta),
+        cenas: [].concat(j.cenas || []).map(pega).map((m) => (m && !m.pronta ? m : null)),
+        vitrine: (() => { const m = pega(j.vitrine); return m && m.pronta ? m : null; })(),
+      };
+    } catch (e) { console.log("[HERUPU] combinar modelos:", e.message); return vazio; }
+  }
+  const usarModelo = (m) => { if (m) { m.usos = (m.usos || 0) + 1; m.ultimoUso = new Date().toISOString(); } return m; };
+
+  // FISCAL: a IA olha a mídia pronta e diz se combina com o texto. Reprovou = fica como rascunho.
+  async function fiscalizar(p) {
+    const partes = [];
+    if (p.video && p.video.arquivo) partes.push(...await quadrosParaIA(p.video.arquivo, 4));
+    for (const m of (p.midias || []).slice(0, 3)) partes.push(...await quadrosParaIA(m.arquivo, 1));
+    if (!partes.length) return { ok: true, nota: 10, problema: "" };
+    const j = await olharJson("Você é o fiscal de qualidade das postagens da HERUPU (marca com o Leão HERUPU, cores azul e verde). Seja exigente: o dono prefere não publicar a publicar algo que confunde.",
+      partes, `Texto do post — gancho: "${p.gancho || p.tema || ""}". Legenda: "${String(p.legenda || "").slice(0, 400)}".\n` +
+      "Confira: (1) as imagens mostram o assunto do texto? (2) o texto escrito na arte está legível e sem palavras erradas? (3) há algo estranho (pessoa deformada, marca de outra empresa, imagem de outro serviço)?\n" +
+      "Responda só JSON: {\"nota\": 0 a 10, \"combina\": true/false, \"problema\": \"o que está errado, em 1 frase, ou vazio\"}");
+    const nota = Number(j.nota) || 0;
+    return { ok: j.combina === true && nota >= 7, nota, problema: String(j.problema || "").slice(0, 200) };
+  }
   // padroniza em MP4 vertical 1080x1920, sem som (a narração entra depois), até 60 s
   function padronizarVideo(entrada, destino, pronto) {
     require("child_process").execFile("ffmpeg", ["-y", "-loglevel", "error", "-i", entrada, "-t", "60", "-an",
@@ -979,8 +1082,11 @@ module.exports = function criarMarketing({ chamarCerebro: cerebroGratis, enviarJ
     const g = db.config.gemini || {};
     if (g.fundos === false || !gpro.imagemDisponivel().ok) return null;
     if (gpro.estado().imagem.hoje >= (g.porDia || 4)) return null;
-    const ideia = p && (p.ideiaImagem || p.gancho) ? " Ideia do post: " + String(p.ideiaImagem || p.gancho).slice(0, 220) + "." : "";
-    const prompt = `Foto realista, formato vertical ${proporcao}, para servir de FUNDO de um post de rede social. Cena: ${CENAS_FUNDO[foco] || CENAS_FUNDO.tecnicos}.${ideia} ` +
+    const assunto = p ? [p.ideiaImagem, p.gancho, p.tema].filter(Boolean).map((t) => String(t).slice(0, 220)).join(" / ") : "";
+    // o ASSUNTO do post manda na cena; a cena do segmento é só o ambiente de apoio
+    const prompt = `Foto realista, formato vertical ${proporcao}, para servir de FUNDO de um post de rede social. ` +
+      (assunto ? `A foto precisa mostrar claramente ESTE assunto: ${assunto}. Ambiente de apoio (use só se combinar com o assunto): ${CENAS_FUNDO[foco] || CENAS_FUNDO.tecnicos}. `
+        : `Cena: ${CENAS_FUNDO[foco] || CENAS_FUNDO.tecnicos}. `) +
       "Pessoas brasileiras reais, luz natural, cores com azul e verde. Deixe a parte de cima mais limpa e escura para receber um título. " +
       "PROIBIDO: qualquer texto, letra, número, placa legível, marca d'água, logotipo ou marca de empresa na imagem.";
     const r = await gpro.imagem(prompt, proporcao);
@@ -990,7 +1096,7 @@ module.exports = function criarMarketing({ chamarCerebro: cerebroGratis, enviarJ
     fs.writeFileSync(tmp, r.buffer);
     try { await paraJpg(tmp, path.join(DIR_MIDIA, arq)); } finally { fs.rm(tmp, () => {}); }
     const m = registrarModelo(arq, "Gemini PRO · " + (foco || "marca"), "imagem", foco, false);
-    m.origem = "gemini"; m.usos = 1; m.ultimoUso = new Date().toISOString(); salvar();
+    m.origem = "gemini"; m.ficha = ("feita para: " + assunto).slice(0, 300); m.usos = 1; m.ultimoUso = new Date().toISOString(); salvar();
     logPiloto(`fundo novo criado com o Gemini (${r.modelo}) para ${foco}.`);
     return m;
   }
@@ -1146,6 +1252,7 @@ module.exports = function criarMarketing({ chamarCerebro: cerebroGratis, enviarJ
   if (typeof db.config.piloto.tiktokPorDia !== "number") db.config.piloto.tiktokPorDia = 15; // teto do TikTok para posts pela API
   // versão anterior (1 post por horário, foco fixo): passa para arte + Reel em rodízio dos segmentos
   if (!db.config.piloto.rodizio) Object.assign(db.config.piloto, { rodizio: PILOTO_PADRAO.rodizio, horarios: PILOTO_PADRAO.horarios });
+  if (typeof db.config.piloto.umPorDia !== "boolean") db.config.piloto.umPorDia = true; // 1 segmento por dia
   db.piloto = db.piloto || { tentativas: {}, log: [] };
   const cfgP = () => db.config.piloto;
   function resolverRota(foco) {
@@ -1188,7 +1295,9 @@ module.exports = function criarMarketing({ chamarCerebro: cerebroGratis, enviarJ
       const nDia = Math.floor(Date.parse(dia) / 864e5);
       c.horarios.forEach((h, i) => {
         // rodízio: cada horário do dia pega o próximo segmento da lista, e a lista continua no dia seguinte
-        const foco = h.foco === "rodizio" ? (rod.length ? rod[(nDia * c.horarios.length + i) % rod.length] : "tecnicos") : (FOCOS[h.foco] ? h.foco : "tecnicos");
+        // umPorDia: todos os horários do dia são do MESMO segmento (pedido do Aécio, dez/2026); no outro dia, o próximo
+        const idxRod = c.umPorDia !== false ? nDia : nDia * c.horarios.length + i;
+        const foco = h.foco === "rodizio" ? (rod.length ? rod[idxRod % rod.length] : "tecnicos") : (FOCOS[h.foco] ? h.foco : "tecnicos");
         const formato = FORMATOS_PILOTO.includes(h.formato) ? h.formato : "reels";
         // "ambos": o Reel sai no horário e a arte 5 min depois (a arte vai só para Instagram e Facebook)
         const itens = formato === "ambos"
@@ -1251,37 +1360,43 @@ module.exports = function criarMarketing({ chamarCerebro: cerebroGratis, enviarJ
     }
     // fundo novo da conta Google PRO (Gemini), se houver cota; senão os modelos do Drive/painel
     const novo = await fundoGemini(v.foco, p, v.formato === "reels" ? "9:16" : "4:5").catch(() => null);
-    // fundo próprio = Gemini novo ou modelo do próprio segmento; sem isso o post sai com fundo genérico e ganha o kit de prompts
-    const fundoProprio = Boolean(novo) || db.modelos.some((m) => m.foco === v.foco && fs.existsSync(path.join(DIR_MIDIA, m.arquivo)));
+    // fundos que COMBINAM com o assunto (a IA leu as fichas dos modelos); sem combinação = fundo da marca, nunca sorteio
+    const nCenas = v.formato === "reels" ? cenasDe(p).length : roteiroDe(p).length;
+    const comb = await combinarModelos(p, v.foco, nCenas);
+    const fila = comb.geral.slice();
+    const proximo = (preferido) => usarModelo(preferido || fila.shift() || null);
+    const fundoProprio = Boolean(novo) || comb.geral.length > 0 || comb.cenas.some(Boolean);
     let falhaMidia = "";
     try {
     if (!estudio) throw new Error("estúdio indisponível no servidor (ffmpeg)");
     // mídia: modelos do Aécio como fundo, texto e narração sempre novos
     if (v.formato === "reels") {
       let usouNovo = false;
-      const cenas = cenasDe(p).map((c) => {
+      const cenas = cenasDe(p).map((c, i) => {
         if (/^app_/.test(c.tipo || "")) return c;
         if (novo && !usouNovo) { usouNovo = true; return Object.assign({}, c, { modelo: { arquivo: novo.arquivo, inicio: 0 } }); }
-        const m = escolherModelo("video", v.foco) || escolherModelo("imagem", v.foco);
-        return m ? Object.assign({}, c, { modelo: { arquivo: m.arquivo, inicio: m.tipo === "video" ? Math.random() * 20 : 0 } }) : c;
+        // só o modelo que a IA ligou a ESTA cena; sem ele, a cena usa a busca do roteiro (banco grátis) ou o fundo da marca
+        const m = usarModelo(comb.cenas[i] || null);
+        return m ? Object.assign({}, c, { modelo: { arquivo: m.arquivo, inicio: m.tipo === "video" ? Math.random() * 8 : 0 } }) : c;
       });
-      // uma arte pronta do segmento entra inteira antes do Leão fechar (vitrine do que já foi aprovado)
-      const pronta = escolherModelo("imagem", v.foco, true);
+      // arte pronta só entra se for do MESMO assunto
+      const pronta = usarModelo(comb.vitrine);
       if (pronta) cenas.splice(Math.max(cenas.length - 1, 1), 0, { tela: "", fala: "", modelo: { arquivo: pronta.arquivo, inteira: true } });
       await montarReel(p, { cenas });
     } else {
       const roteiro = roteiroDe(p);
       const slides = v.formato === "carrossel" ? Math.min(Math.max(roteiro.length, 3), 6) : 1;
-      if (slides === 1) await montarArte(p, (novo || escolherModelo("imagem", v.foco) || {}).arquivo);
+      const daFila = () => { let m; while ((m = fila.shift())) if (m.tipo === "imagem") return usarModelo(m); return null; };
+      if (slides === 1) await montarArte(p, (novo || daFila() || {}).arquivo);
       else for (let i = 0; i < slides; i++) {
-        const m = i === 0 && novo ? novo : escolherModelo("imagem", v.foco);
+        const m = i === 0 && novo ? novo : daFila();
         const d = { titulo: limparLinha(roteiro[i] || p.gancho), destaque: "", texto: "", chamada: i === slides - 1 ? chamadaDe(p) : "" };
         p.midias.push(m ? await estudio.arteModelo(m.arquivo, d) : await estudio.arte(d));
       }
       // TikTok só aceita vídeo: a arte vira um vídeo curto narrado
       if (p.redes.includes("tiktok")) {
         const cenas = roteiro.slice(0, 4).map((t, i) => {
-          const m = escolherModelo("video", v.foco) || escolherModelo("imagem", v.foco);
+          const m = proximo(comb.cenas[i]);
           const txt = limparLinha(t);
           return Object.assign({ tela: txt.slice(0, 80), fala: txt }, i === 0 && p.gancho ? { tela: p.gancho.slice(0, 80), fala: p.gancho } : {},
             m ? { modelo: { arquivo: m.arquivo, inicio: m.tipo === "video" ? Math.random() * 20 : 0 } } : {});
@@ -1299,13 +1414,19 @@ module.exports = function criarMarketing({ chamarCerebro: cerebroGratis, enviarJ
     if (p.redes.some(redeMeta) && p.contas.length > 1) await prepararLegendas(p).catch(() => {});
     const prob = problemasDoPost(p).filter((t) => !/story/.test(t));
     const rep = await repeticoes(p, "aprovar").catch(() => "");
+    // fiscal de qualidade: a IA olha a mídia pronta; reprovou (ou não conseguiu olhar) = espera sua aprovação
+    let fiscal = { ok: false, problema: "" };
+    if (!falhaMidia) { try { fiscal = await fiscalizar(p); } catch (e) { fiscal = { ok: false, problema: "o fiscal não conseguiu conferir (" + e.message + ")" }; } }
+    p.fiscal = fiscal;
+    if (!fiscal.ok && !falhaMidia) prob.push("fiscal" + (fiscal.nota != null ? " (nota " + fiscal.nota + ")" : "") + ": " + (fiscal.problema || "a imagem não combina com o texto"));
     p.status = cfgP().aprovacao === "auto" && !prob.length && !rep ? "aprovado" : "rascunho";
     if (falhaMidia) prob.push("sem mídia: crie com os prompts do card");
     if (prob.length || rep) avisos.unshift(rep || prob.join(", "));
     if (avisos.length) p.aviso = "Piloto: " + avisos.join(" · ");
     db.posts.push(p); salvar();
     salvarNoDrive(p).catch(() => {});
-    logPiloto(`${v.vaga}: ${v.formato} de ${v.foco} em ${p.contas.map((i) => arroba(contas.achar(i))).join(" + ") || "sem conta Meta"} criado${p.status === "aprovado" ? " e agendado" : " (esperando sua aprovação)"} — "${String(p.gancho || p.tema).slice(0, 60)}"`);
+    logPiloto(`${v.vaga}: ${v.formato} de ${v.foco} em ${p.contas.map((i) => arroba(contas.achar(i))).join(" + ") || "sem conta Meta"} criado${p.status === "aprovado" ? " e agendado" : " (esperando sua aprovação)"} — "${String(p.gancho || p.tema).slice(0, 60)}"` +
+      (p.fiscal && !p.fiscal.ok && p.fiscal.problema ? ` · fiscal: ${p.fiscal.problema}` : p.fiscal && p.fiscal.nota != null ? ` · fiscal nota ${p.fiscal.nota}` : ""));
     return p;
   }
   let pilotoOcupado = false;
