@@ -64,8 +64,10 @@ module.exports = function criarGeminiPro({ DIR_DADOS }) {
   function remover() { cfg = {}; modelos = { em: 0, texto: [], imagem: [] }; salvar(); }
 
   // ------------------------------------------------------------ texto (mesmo formato do chamarCerebro)
+  let textoPausadoAte = 0;
   async function texto(pedido) {
     if (!chave()) return { ok: false, erro: "sem chave da conta PRO" };
+    if (Date.now() < textoPausadoAte) return { ok: false, erro: "cota do Gemini PRO esgotada (pausado)" };
     let ms;
     try { ms = (await descobrir()).texto; } catch (e) { return { ok: false, erro: e.message }; }
     let erro = "sem modelo de texto";
@@ -83,6 +85,7 @@ module.exports = function criarGeminiPro({ DIR_DADOS }) {
         erro = `${modelo} ${r.status}: ${(j.error && j.error.message) || ""}`.slice(0, 200);
       } catch (e) { erro = `${modelo}: ${e.message}`; }
     }
+    if (/ 429:/.test(erro)) { textoPausadoAte = Date.now() + 3600e3; erro += " — pausado por 1 h"; }
     console.log("[HERUPU] Gemini PRO (texto) falhou, usando as IAs grátis:", erro);
     return { ok: false, erro };
   }

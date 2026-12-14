@@ -949,7 +949,7 @@ module.exports = function criarMarketing({ chamarCerebro: cerebroGratis, enviarJ
       const pend = db.modelos.filter((m) => !m.ficha && (m.fichaFalhas || 0) < 3 && fs.existsSync(path.join(DIR_MIDIA, m.arquivo))).slice(0, max);
       for (const m of pend) {
         try {
-          const partes = await quadrosParaIA(m.arquivo, 3);
+          const partes = await quadrosParaIA(m.arquivo, 1);
           if (!partes.length) throw new Error("sem quadro");
           const j = await olharJson("Você cataloga imagens e vídeos de um banco de mídia de uma empresa de serviços (energia solar, segurança eletrônica, elétrica, técnicos, sistemas). Descreva só o que aparece de verdade.",
             partes, (m.tipo === "video" ? "Estes são quadros de um vídeo. " : "") +
@@ -964,8 +964,9 @@ module.exports = function criarMarketing({ chamarCerebro: cerebroGratis, enviarJ
     if (feitas) console.log(`[HERUPU] fichas: ${feitas} modelo(s) catalogado(s).`);
     return feitas;
   }
-  setTimeout(() => fazerFichas(10).catch(() => {}), 90e3).unref();
-  setInterval(() => fazerFichas(6).catch(() => {}), 10 * 60e3).unref();
+  // só de madrugada (0h às 6h de Brasília), 1 por vez: não disputa a IA grátis com o chat durante o dia
+  const madrugada = () => { const h = new Date(Date.now() - 3 * 3600e3).getUTCHours(); return h >= 0 && h < 6; };
+  setInterval(() => { if (madrugada()) fazerFichas(1).catch(() => {}); }, 3 * 60e3).unref();
 
   // a IA escolhe, entre os modelos do segmento (com ficha), os que combinam com ESTE post. Nada combina = lista vazia.
   async function combinarModelos(p, foco, nCenas) {
@@ -996,8 +997,8 @@ module.exports = function criarMarketing({ chamarCerebro: cerebroGratis, enviarJ
   // FISCAL: a IA olha a mídia pronta e diz se combina com o texto. Reprovou = fica como rascunho.
   async function fiscalizar(p) {
     const partes = [];
-    if (p.video && p.video.arquivo) partes.push(...await quadrosParaIA(p.video.arquivo, 4));
-    for (const m of (p.midias || []).slice(0, 3)) partes.push(...await quadrosParaIA(m.arquivo, 1));
+    if (p.video && p.video.arquivo) partes.push(...await quadrosParaIA(p.video.arquivo, 3));
+    for (const m of (p.midias || []).slice(0, 2)) partes.push(...await quadrosParaIA(m.arquivo, 1));
     if (!partes.length) return { ok: true, nota: 10, problema: "" };
     const j = await olharJson("Você é o fiscal de qualidade das postagens da HERUPU (marca com o Leão HERUPU, cores azul e verde). Seja exigente: o dono prefere não publicar a publicar algo que confunde.",
       partes, `Texto do post — gancho: "${p.gancho || p.tema || ""}". Legenda: "${String(p.legenda || "").slice(0, 400)}".\n` +
