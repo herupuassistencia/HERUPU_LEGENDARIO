@@ -110,5 +110,6 @@
     document.querySelectorAll("[data-aba]").forEach(function (x) { x.setAttribute("aria-selected", String(x === b)); });
     document.querySelectorAll("[data-vista]").forEach(function (v) { v.hidden = v.dataset.vista !== b.dataset.aba; });
   }); });
+  if (location.hash === "#cerebro") document.querySelector("[data-aba=cerebro]").click();
   if (senha) atualizar().catch(function (e) { aviso(e.message); }); else mostrar(false);
 })();

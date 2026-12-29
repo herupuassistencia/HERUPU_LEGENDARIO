@@ -305,27 +305,37 @@ async function vozIA(texto) {
   throw new Error(ultimo);
 }
 
-async function rotaFalar(req, res) {
-  let texto = "";
-  try { texto = String(JSON.parse(await lerCorpo(req, 64 * 1024)).texto || ""); } catch { /* vazio */ }
-  texto = texto.replace(/https?:\/\/\S+/g, " ").replace(/[*_#`>~|[\]{}]/g, " ")
-    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 1500);
-  if (!texto) return enviarJson(res, 400, { erro: "texto vazio" });
-  // Voz única e ILIMITADA: Antonio (Microsoft/edge), ajustada para soar mais grave e másculina.
-  if (!MsEdgeTTS) return enviarJson(res, 502, { erro: "voz indisponível (msedge-tts não instalado)" });
+// voz própria primeiro (sem cota e sem depender de ninguém); Antonio (Microsoft) quando pedido ou de reserva
+const vozPropria = require("./voz-propria")();
+async function falarAntonio(texto, limite) {
+  if (!MsEdgeTTS) throw new Error("msedge-tts não instalado");
+  const tts = new MsEdgeTTS({ connectionTimeoutMs: 4000, synthesisTimeoutMs: limite });
   try {
-    const tts = new MsEdgeTTS({ connectionTimeoutMs: 4000, synthesisTimeoutMs: 8000 });
     await tts.setMetadata(VOZ, OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3); // 96k = menos chiado/artefato que 48k
     const { audioStream } = tts.toStream(escapar(texto), { rate: VOZ_RATE, pitch: VOZ_PITCH });
     const pedacos = [];
-    await new Promise((ok, falha) => {
-      audioStream.on("data", (d) => pedacos.push(d));
-      audioStream.on("close", ok); audioStream.on("end", ok); audioStream.on("error", falha);
-    });
-    try { tts.close(); } catch { /* ok */ }
-    const audio = Buffer.concat(pedacos);
-    if (!audio.length) throw new Error("áudio vazio");
-    res.writeHead(200, { "Content-Type": "audio/mpeg", "Cache-Control": "public, max-age=86400" });
+    await new Promise((ok, falha) => { audioStream.on("data", (d) => pedacos.push(d)); audioStream.on("close", ok); audioStream.on("end", ok); audioStream.on("error", falha); });
+    if (!pedacos.length) throw new Error("áudio vazio");
+    return Buffer.concat(pedacos);
+  } finally { try { tts.close(); } catch { /* ok */ } }
+}
+async function gerarFala(texto, voz, limite) {
+  const propria = () => vozPropria.falar(texto, voz === "alex" || voz === "faber" ? voz : ""), antonio = () => falarAntonio(texto, limite);
+  let erro;
+  for (const f of voz === "antonio" ? [antonio, propria] : [propria, antonio]) {
+    try { return await f(); } catch (e) { erro = e; }
+  }
+  throw erro;
+}
+async function rotaFalar(req, res) {
+  let texto = "", voz = "";
+  try { const c = JSON.parse(await lerCorpo(req, 64 * 1024)); texto = String(c.texto || ""); voz = String(c.voz || ""); } catch { /* vazio */ }
+  texto = texto.replace(/https?:\/\/\S+/g, " ").replace(/[*_#`>~|[\]{}]/g, " ")
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 1500);
+  if (!texto) return enviarJson(res, 400, { erro: "texto vazio" });
+  try {
+    const audio = await gerarFala(texto, voz, 8000);
+    res.writeHead(200, { "Content-Type": "audio/mpeg", "Cache-Control": "no-store" });
     return res.end(audio);
   } catch (e) {
     console.log("[HERUPU] voz falhou:", e.message);
@@ -355,16 +365,8 @@ function servirArquivo(req, res) {
 }
 
 // ------------------------------------------------------------------ agente de marketing
-async function falarMp3(texto) {
-  if (!MsEdgeTTS) throw new Error("voz indisponível");
-  const tts = new MsEdgeTTS({ connectionTimeoutMs: 4000, synthesisTimeoutMs: 15000 });
-  await tts.setMetadata(VOZ, OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3);
-  const { audioStream } = tts.toStream(escapar(String(texto).slice(0, 600)), { rate: VOZ_RATE, pitch: VOZ_PITCH });
-  const pedacos = [];
-  await new Promise((ok, falha) => { audioStream.on("data", (d) => pedacos.push(d)); audioStream.on("close", ok); audioStream.on("end", ok); audioStream.on("error", falha); });
-  try { tts.close(); } catch { /* ok */ }
-  return Buffer.concat(pedacos);
-}
+// vídeos e Reels: Antonio de sempre; se a Microsoft falhar, a voz própria (o vídeo não fica mudo)
+const falarMp3 = (texto) => gerarFala(String(texto).slice(0, 600), "antonio", 15000);
 const marketing = require("./marketing")({ chamarCerebro, enviarJson, lerCorpo, TIPOS, falarMp3 });
 // HERUPU nos computadores e equipe de agentes (mesma senha do marketing)
 const DIR_DADOS = path.join(__dirname, "dados");
@@ -376,7 +378,7 @@ const conversa = require("./conversa")({ cerebros, contexto: agentes.contexto, a
 const servidor = http.createServer((req, res) => {
   const url = (req.url || "").split("?")[0];
   if (marketing.rotear(req, res, url) || pc.rotear(req, res, url) || agentes.rotear(req, res, url) || conversa.rotear(req, res, url)) return;
-  if (req.method === "GET" && url === "/saude") return enviarJson(res, 200, { ok: true, chave: Boolean(CHAVE), voz: Boolean(MsEdgeTTS) });
+  if (req.method === "GET" && url === "/saude") return enviarJson(res, 200, { ok: true, chave: Boolean(CHAVE), voz: vozPropria.pronta() || Boolean(MsEdgeTTS), vozPropria: vozPropria.estado() });
   if (req.method === "POST" && url === "/api/chat") return rotaChat(req, res).catch(() => enviarJson(res, 500, { erro: "falha" }));
   if (req.method === "POST" && url === "/api/token") return rotaToken(req, res).catch(() => enviarJson(res, 500, { erro: "falha" }));
   if (req.method === "POST" && url === "/api/falar") return rotaFalar(req, res).catch(() => enviarJson(res, 500, { erro: "falha" }));

@@ -34,7 +34,7 @@
         <button class="hud-botao" id="botaoFoto" type="button">CÂMERA</button>
         <a class="hud-botao" href="agentes.html">EQUIPE</a>
       </div>
-      <p class="dica" id="dica">Toque no núcleo para falar. Para encerrar, diga “<strong>pode encerrar</strong>”.</p>
+      <p class="dica" id="dica">Toque no núcleo para falar. Enquanto ele fala, toque de novo para interromper. Para encerrar, diga “<strong>pode encerrar</strong>”.</p>
       <p class="aviso" id="aviso" hidden></p>
     </section>
 
@@ -124,6 +124,12 @@
       </section>
 
       <section class="painel">
+        <h2 class="titulo-secao">CÉREBRO DO HERUPU</h2>
+        <p class="nota" id="ajCerebro">Verificando…</p>
+        <a class="hud-botao" style="margin-top:12px" href="agentes.html#cerebro">CHAVES DA NVIDIA E DO CLAUDE</a>
+      </section>
+
+      <section class="painel" id="blocoLigacao">
         <h2 class="titulo-secao">LIGAÇÃO COM A INTELIGÊNCIA</h2>
         <label for="cfgCerebro">Como ele pensa</label>
         <select id="cfgCerebro">
@@ -148,7 +154,7 @@
         </details>
       </section>
 
-      <section class="painel">
+      <section class="painel" id="blocoConversa">
         <h2 class="titulo-secao">CONVERSA</h2>
         <label for="cfgConversa">Jeito de conversar</label>
         <select id="cfgConversa">
@@ -166,7 +172,7 @@
         </details>
       </section>
 
-      <section class="painel">
+      <section class="painel" id="blocoAcordar">
         <h2 class="titulo-secao">COMO ACORDAR</h2>
         <label for="cfgModo">Ele acorda com</label>
         <select id="cfgModo">
@@ -182,8 +188,9 @@
 
       <section class="painel">
         <h2 class="titulo-secao">VOZ E MÚSICA</h2>
-        <label for="cfgVoz">Voz para leituras e modo por turnos</label>
+        <label for="cfgVoz">Voz do HERUPU</label>
         <select id="cfgVoz"></select>
+        <button type="button" class="botao largo" id="ouvirVoz">OUVIR ESTA VOZ</button>
         <div class="botoes">
           <button type="button" class="botao" id="escolherMusica">ESCOLHER MÚSICA</button>
           <button type="button" class="botao" id="removerMusica">SOM PADRÃO</button>

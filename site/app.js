@@ -181,7 +181,20 @@
   }
 
   // ouve UMA frase e devolve o texto ("" se ninguém falou)
+  var erroMicrofone = "", errosSeguidos = 0, tempoAteOuvir = 9999, ultimasFalas = []; // [{ texto, em }]
+  function anotarFala(t) { ultimasFalas.push({ texto: N.normalizar(t), em: Date.now() }); ultimasFalas = ultimasFalas.slice(-8); }
+  // o microfone pegou a própria voz do HERUPU? (isso faz ele conversar sozinho)
+  // resposta curta que repete uma opção ("um do zero") só conta como eco se veio colada no fim da fala dele
+  function ehEco(t) {
+    var ps = N.normalizar(t).split(" ").filter(Boolean);
+    var dito = " " + ultimasFalas.filter(function (f) { return Date.now() - f.em < 40000; }).map(function (f) { return f.texto; }).join(" ") + " ";
+    if (ps.length < 5) return tempoAteOuvir < 700 && dito.indexOf(" " + ps.join(" ") + " ") >= 0;
+    return ps.filter(function (p) { return dito.indexOf(" " + p + " ") >= 0; }).length / ps.length >= 0.85;
+  }
+  var AVISOS_MIC = { "not-allowed": "O microfone está bloqueado para este site. Toque no cadeado, ao lado do endereço, e libere o microfone.", "service-not-allowed": "Este navegador não liberou o reconhecimento de voz. Use o Google Chrome.",
+    "audio-capture": "Não achei o microfone. Confira se ele está ligado e se outro programa não está usando.", aborted: "Outra aba ou programa está usando o reconhecimento de voz. Deixe só uma aba do HERUPU aberta.", network: "O reconhecimento de voz do navegador ficou sem internet." };
   function ouvirUmaFrase(limiteMs) {
+    erroMicrofone = "";
     if (NAT && !Reconhecimento) {
       marcarMicrofone(true);
       return nativo("ouvir").then(function (r) { marcarMicrofone(false); return String((r && r.texto) || "").trim(); })
@@ -196,7 +209,7 @@
       var ESPERA_INICIO = limiteMs || 12000; // tempo para a 1ª fala começar
       var PAUSA_FIM = 1500;                   // silêncio (ms) que entende que você terminou de falar (menor = responde mais rápido)
       var MAX_TOTAL = 45000;                  // trava de segurança
-      var tInicio = null, tPausa = null, tMax = null;
+      var inicioEscuta = Date.now(), tInicio = null, tPausa = null, tMax = null;
       function encerrar() { try { r.stop(); } catch (e) { /* ok */ } }
       function finalizar() {
         if (terminou) return; terminou = true;
@@ -204,7 +217,8 @@
         recComando = null; marcarMicrofone(false);
         resolver((finalTexto + " " + parcial).trim());
       }
-      function adiarFim() { clearTimeout(tPausa); tPausa = setTimeout(encerrar, PAUSA_FIM); }
+      // frase já fechada pelo navegador: responde mais rápido; no meio de uma ideia, espera mais
+      function adiarFim() { clearTimeout(tPausa); tPausa = setTimeout(encerrar, !parcial.trim() && finalTexto.trim().split(" ").length > 2 ? 900 : PAUSA_FIM); }
       r.onresult = function (e) {
         var f = "", p = "";
         for (var i = 0; i < e.results.length; i++) {
@@ -212,10 +226,10 @@
           if (e.results[i].isFinal) f += seg + " "; else p += seg;
         }
         finalTexto = f; parcial = p;
-        if (!falou && (f.trim() || p.trim())) { falou = true; clearTimeout(tInicio); } // começou a falar
+        if (!falou && (f.trim() || p.trim())) { falou = true; tempoAteOuvir = Date.now() - inicioEscuta; clearTimeout(tInicio); } // começou a falar
         adiarFim(); // enquanto fala, adia o encerramento
       };
-      r.onerror = function () { /* trata no onend */ };
+      r.onerror = function (e) { erroMicrofone = e.error || "erro"; };
       r.onend = finalizar;
       tInicio = setTimeout(encerrar, ESPERA_INICIO); // ninguém falou: desiste
       tMax = setTimeout(encerrar, MAX_TOTAL);
@@ -237,16 +251,18 @@
       vozes.find(function (v) { return /^pt/i.test(v.lang); }) || null;
   }
   // Voz natural (neural) vinda do servidor HERUPU; se não houver, usa a voz do aparelho.
-  var vozNaturalFalhou = false, audioFala = null;
+  var vozNaturalFalhou = 0, audioFala = null;
   function urlVozNatural() {
-    if (cfg.cerebro !== "servidor" || !cfg.servidor || vozNaturalFalhou) return null;
+    if (cfg.cerebro !== "servidor" || !cfg.servidor || Date.now() - vozNaturalFalhou < 30000) return null; // falhou: tenta de novo em 30 s
     return /\/api\/chat\/?$/.test(cfg.servidor) ? cfg.servidor.replace(/\/api\/chat\/?$/, "/api/falar") : null;
   }
   // ---- voz da inteligência (a mesma do PC: Gemini, voz Algenib), com a chave do Google
   var VOZES_IA = [["Algenib", "Algenib: a mesma do PC"], ["Charon", "Charon: informativa"], ["Orus", "Orus: firme"],
     ["Puck", "Puck: animada"], ["Sadaltager", "Sadaltager: experiente"], ["Kore", "Kore: feminina e firme"], ["Sulafat", "Sulafat: calorosa"]];
   var modeloVoz = null, vozIaFalhou = 0, fonteVoz = null, ctxVoz = null, falaAtual = 0;
-  function vozPadrao(v) { return !v || v === "padrao" || v === "gemini:Algenib" && !cfg.vozEscolhida; }
+  var VOZES_SERVIDOR = [["padrao", "HERUPU: a melhor para o servidor"], ["alex", "Alex: mais natural"], ["faber", "Faber: mais rápida"], ["antonio", "Antonio (Microsoft): pode falhar"]];
+  // pelo servidor, voz "gemini:" não existe: cai na padrão (antes virava a voz robótica do aparelho)
+  function vozPadrao(v) { return !v || VOZES_SERVIDOR.some(function (x) { return x[0] === v; }) || /^gemini:/.test(v) && (cfg.cerebro === "servidor" || v === "gemini:Algenib" && !cfg.vozEscolhida); }
   function vozDaIA() {
     var v = vozPadrao(cfg.voz) ? (urlVozNatural() ? null : "gemini:Algenib") : cfg.voz;
     if (!v || v.indexOf("gemini:") !== 0 || cfg.cerebro !== "gemini" || !cfg.chave) return null;
@@ -357,6 +373,7 @@
   }
 
   function falar(texto) {
+    if (texto) anotarFala(texto);
     var vozIa = texto ? vozDaIA() : null;
     if (vozIa) return falarIA(texto, vozIa);
     var vozDoCelular = cfg.voz && !vozPadrao(cfg.voz) && cfg.voz.indexOf("gemini:") !== 0;
@@ -372,7 +389,7 @@
     return partes;
   }
   function pedirAudioServidor(url, texto) {
-    return fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto: texto }) })
+    return fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto: texto, voz: VOZES_SERVIDOR.some(function (x) { return x[0] === cfg.voz; }) && cfg.voz !== "padrao" ? cfg.voz : "" }) })
       .then(function (r) { if (!r.ok) throw new Error("voz " + r.status); return r.blob(); });
   }
   function tocarBlob(blob, minhaFala) {
@@ -396,7 +413,7 @@
     }
     return seguinte().catch(function () {
       if (minhaFala !== falaAtual) return;
-      vozNaturalFalhou = true;
+      vozNaturalFalhou = Date.now();
       return falarAparelho(partes.slice(Math.max(0, i - 1)).join(" "));
     });
   }
@@ -416,8 +433,8 @@
   function preencherVozes() {
     var sel = $("cfgVoz"), vozes = ("speechSynthesis" in window ? speechSynthesis.getVoices() : []).filter(function (v) { return /^pt/i.test(v.lang); });
     sel.innerHTML = "";
-    var g0 = document.createElement("optgroup"); g0.label = "Igual ao computador";
-    var pad = document.createElement("option"); pad.value = "padrao"; pad.textContent = "Antonio: a mesma voz do PC"; g0.appendChild(pad);
+    var g0 = document.createElement("optgroup"); g0.label = "Vozes do HERUPU";
+    VOZES_SERVIDOR.forEach(function (v) { var o = document.createElement("option"); o.value = v[0]; o.textContent = v[1]; g0.appendChild(o); });
     sel.appendChild(g0);
     var g1 = document.createElement("optgroup"); g1.label = "Vozes da inteligência do Google";
     VOZES_IA.forEach(function (v) { var o = document.createElement("option"); o.value = "gemini:" + v[0]; o.textContent = v[1].replace(": a mesma do PC", ": rouca"); g1.appendChild(o); });
@@ -425,7 +442,7 @@
     var auto = document.createElement("option"); auto.value = "aparelho"; auto.textContent = "Automática do celular"; g2.appendChild(auto);
     vozes.forEach(function (v) { var o = document.createElement("option"); o.value = v.voiceURI; o.textContent = v.name; g2.appendChild(o); });
     sel.appendChild(g1); sel.appendChild(g2);
-    sel.value = vozPadrao(cfg.voz) ? "padrao" : cfg.voz;
+    sel.value = /^gemini:/.test(cfg.voz) && vozPadrao(cfg.voz) ? "padrao" : cfg.voz || "padrao";
     if (!sel.value) sel.value = "padrao";
   }
 
@@ -538,7 +555,7 @@
         if (audio) audio.catch(function () { /* tratado na vez dela */ });
         ultimo = ultimo.then(function () {
           if (minha !== falaAtual) return;
-          mudarEstado("falando");
+          mudarEstado("falando"); anotarFala(t);
           return audio ? audio.then(function (b) { return tocarBlob(b, minha); }, function () { return minha === falaAtual ? falarAparelho(t) : null; }) : falarAparelho(t);
         });
       },
@@ -849,6 +866,16 @@
     mudarEstado("ouvindo");
     ouvirUmaFrase(9000).then(function (texto) {
       if (!emConversa) return; // o usuário tocou para parar
+      if (texto && ehEco(texto)) { setTimeout(conversar, 300); return; }
+      if (!texto && erroMicrofone && erroMicrofone !== "no-speech") {
+        // erro de verdade: não fica religando sem parar
+        errosSeguidos++;
+        if (AVISOS_MIC[erroMicrofone] && (!/^(network|aborted)$/.test(erroMicrofone) || errosSeguidos >= 3) || errosSeguidos >= 3) {
+          aviso(AVISOS_MIC[erroMicrofone] || "O microfone parou de responder (" + erroMicrofone + "). Recarregue a página."); errosSeguidos = 0; emConversa = false; voltarAVigia(); return;
+        }
+        setTimeout(conversar, 1200 * errosSeguidos); return;
+      }
+      if (texto) errosSeguidos = 0;
       if (!texto) {
         // silêncio: NÃO encerra — continua esperando você falar (só encerra sozinho após silêncio bem longo, por segurança)
         silenciosSeguidos++;
@@ -863,7 +890,7 @@
         falar("Beleza, tô por aqui quando precisar.").then(voltarAVigia);
         return;
       }
-      processar(texto, null).then(function () { if (emConversa) setTimeout(conversar, 400); }); // pausa curta pra o microfone liberar antes de ouvir de novo
+      processar(texto, null).then(function () { if (emConversa) setTimeout(conversar, 600); }); // pausa curta: a voz termina de sair da caixa de som antes de ouvir de novo
     });
   }
 
@@ -882,7 +909,7 @@
       var link = N.linkDaAcao(r.acao);
       if (!r.falada) { adicionarMensagem("ia", r.fala, link ? { link: link } : null); mudarEstado("falando"); }
       return (r.falada ? Promise.resolve() : falar(r.fala)).then(function () {
-        if (r.interrompida) return;
+        if (r.interrompida) return; // tocou para interromper: a conversa segue ouvindo
         var ac = r.acao;
         if (ac && NAT && /^(abrir_app|alarme|timer|lanterna|musica|volume|navegar|tocar|escrever|rolar|ler_tela)$/.test(ac.tipo)) {
           var mapa = { abrir_app: ["abrirApp", { nome: ac.nome }], alarme: ["alarme", { hora: Number(ac.hora) || 0, minuto: Number(ac.minuto) || 0, mensagem: ac.mensagem || "HERUPU" }],
@@ -1102,6 +1129,7 @@
     if (AV() && AV().ativo()) { AV().parar("toque"); return; }
     if (estado === "parado") { ligarVigia(); return; }
     if (estado === "vigia") { acordar("toque"); return; }
+    if (estado === "falando" && emConversa) { calar(); return; } // toque na fala: ele para e já escuta você
     // em conversa: toque encerra
     emConversa = false; silenciosSeguidos = 0;
     if (recComando) { try { recComando.abort(); } catch (e) { /* ok */ } recComando = null; }
@@ -1184,6 +1212,13 @@
     $("cfgConversa").value = cfg.conversa || "aovivo";
     $("blocoAndroid").hidden = !NAT;
     $("blocoHome").hidden = !NAT;
+    // no navegador essas opções não têm efeito e só confundem
+    $("blocoConversa").hidden = $("blocoAcordar").hidden = !NAT; $("blocoLigacao").hidden = cfg.cerebro === "servidor";
+    if (!senhaPainel()) $("ajCerebro").textContent = "Entre com a senha do painel para ligar a conversa rápida neste aparelho.";
+    else apiAgentes("cerebros").then(function (c) {
+      $("ajCerebro").textContent = "NVIDIA: " + (c.nvidia ? "chave salva" : "sem chave") + ". Gemini: " + (c.gemini ? "chave salva" : "sem chave") + ". Claude: " + (c.usarClaude ? "ligado para programar" : "desligado") +
+        ". Primeiro a responder: " + (c.ordem === "nvidia" && c.nvidia ? "NVIDIA" : "Gemini") + ".";
+    }).catch(function (e) { $("ajCerebro").textContent = "Não consegui verificar: " + e.message; });
     if (NAT) nativo("statusControle").then(function (r) {
       $("notaControle").textContent = r && r.ligado ? "Controle do celular: ligado." : "Controle do celular: desligado.";
       $("btnControle").textContent = r && r.ligado ? "ABRIR CONFIGURAÇÃO DE ACESSIBILIDADE" : "LIGAR CONTROLE DO CELULAR";
@@ -1223,7 +1258,7 @@
     cfg.sensibilidade = Number($("cfgSensibilidade").value) || 5;
     cfg.voz = $("cfgVoz").value; cfg.vozEscolhida = cfg.voz !== "padrao";
     cfg.bibliaVersao = $("cfgBiblia").value;
-    cfg.conversa = $("cfgConversa").value;
+    cfg.conversa = NAT ? $("cfgConversa").value : "turnos";
     cfg.esferaFora = $("cfgEsferaFora").checked;
     cfg.palmasFundo = $("cfgPalmasFundo").checked;
     cfg.haUrl = $("cfgHaUrl").value.trim();
@@ -1236,6 +1271,10 @@
     if (estado !== "parado") { desligarVigia(); ligarVigia(); }
     $("avisoSalvo").hidden = false;
     setTimeout(function () { mostrarVista("assistente"); }, 700);
+  });
+  $("ouvirVoz").addEventListener("click", function () {
+    var antes = cfg.voz, antesE = cfg.vozEscolhida; cfg.voz = $("cfgVoz").value; cfg.vozEscolhida = true; vozNaturalFalhou = 0;
+    falar("Oi, Aécio. Eu começaria pelo orçamento das câmeras, porque o cliente já vê o valor na hora. O que você acha?"); cfg.voz = antes; cfg.vozEscolhida = antesE;
   });
   $("escolherMusica").addEventListener("click", function () { $("arquivoMusica").click(); });
   $("arquivoMusica").addEventListener("change", function () {
@@ -1300,6 +1339,7 @@
       if (c && cfg.servidor && cfg.servidor.indexOf(location.origin) !== 0 && cfg.versaoLocal === c.versaoLocal) cfg.servidor = c.servidor;
       // aplica quando é a primeira vez ou quando a instalação local mandou uma versão nova
       if (c && cfg.versaoLocal !== c.versaoLocal) { Object.assign(cfg, c); salvar(); }
+      if (!NAT) cfg.conversa = "turnos";
     }).catch(function () { /* sem servidor local */ });
   }
   aplicarIdentidade();

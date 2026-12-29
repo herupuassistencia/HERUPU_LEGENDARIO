@@ -31,6 +31,7 @@ module.exports = function criarCerebros({ DIR_DADOS, reserva, chaveGemini }) {
   const salvar = () => { fs.writeFileSync(ARQ + ".tmp", JSON.stringify(cfg, null, 1), { mode: 0o600 }); fs.renameSync(ARQ + ".tmp", ARQ); };
   const mes = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 7);
   const gasto = () => cfg.gasto[mes()] || 0;
+  let geminiSemMinimo = false; // alguns modelos não aceitam pensar "o mínimo"
   const pausa = {}; // cérebro -> até quando pular (limite estourado)
 
   const textoDe = (c) => (c.parts || []).map((p) => p.text || "").join("\n");
@@ -44,7 +45,7 @@ module.exports = function criarCerebros({ DIR_DADOS, reserva, chaveGemini }) {
       reasoning_effort: "none", // sem isso o Nemotron gasta a resposta pensando e demora
       messages: [{ role: "system", content: sistemaDe(pedido) }].concat(pedido.contents.map((c) => ({ role: c.role === "model" ? "assistant" : "user", content: textoDe(c) }))) } };
     if (quem === "gemini") return { url: `${U.gemini}/models/${cfg.modeloGemini}:${corrente ? "streamGenerateContent?alt=sse" : "generateContent"}`, headers: { "x-goog-api-key": chaveGemini() },
-      corpo: Object.assign({}, pedido, { generationConfig: Object.assign({}, pedido.generationConfig, { thinkingConfig: { thinkingLevel: "low" } }) }) };
+      corpo: Object.assign({}, pedido, { generationConfig: Object.assign({}, pedido.generationConfig, { thinkingConfig: { thinkingLevel: corrente && !geminiSemMinimo ? "minimal" : "low" } }) }) };
     return { url: U.claude + "/messages", headers: { "x-api-key": cfg.claude, "anthropic-version": "2023-06-01" }, corpo: {
       model: cfg.modeloClaude, max_tokens: MAX_CLAUDE, system: sistemaDe(pedido),
       messages: pedido.contents.map((c) => ({ role: c.role === "model" ? "assistant" : "user", content: textoDe(c) })) } };
@@ -57,6 +58,7 @@ module.exports = function criarCerebros({ DIR_DADOS, reserva, chaveGemini }) {
     const r = await fetch(m.url, { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, m.headers), body: JSON.stringify(m.corpo), signal: sinal });
     if (!r.ok) {
       const j = await r.json().catch(() => ({}));
+      if (quem === "gemini" && corrente && r.status === 400 && !geminiSemMinimo) { geminiSemMinimo = true; return chamar(quem, pedido, corrente, sinal); }
       if (r.status === 429) pausa[quem] = Date.now() + 60e3;
       throw Object.assign(new Error(`${quem} ${r.status}: ${String((j.error && j.error.message) || j.detail || j.title || "").slice(0, 160)}`), { status: r.status });
     }
