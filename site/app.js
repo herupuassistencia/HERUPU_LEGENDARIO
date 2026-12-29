@@ -260,6 +260,9 @@
       var antes = dito; dito = ((antes || "") + " " + texto).trim(); fimDaFala = fim; calar(); return; // a resposta anterior fecha e ele volta a ouvir
     }
     if (esperandoFrase && estado !== "ouvindo") { var ok = esperandoFrase; esperandoFrase = null; ok(texto); return; }
+    if (pilotoAtivo && palavras(texto).length <= 5 && /\b(para|pare|parar|cancela|cancelar|chega)\b/.test(N.normalizar(texto))) { // "Pare": solta o mouse, sem precisar do nome
+      adicionarMensagem("eu", texto); apiAgentes("parar").catch(function () { /* Esc também para */ }); return;
+    }
     if (estado === "vigia" || estado === "parado") {
       var resto = chamou(texto);
       if (resto === null) return; // conversa da sala: ignora e não mostra
@@ -628,7 +631,10 @@
       "{\"tipo\":\"marketing\"} abre o painel de marketing (posts, agenda, comentários, relatório). " +
       "EQUIPE (você é o chefe de uma equipe de agentes: pesquisador, secretário, energia solar, segurança, sistemas, marketing, estampas de camisa, plataforma, computador e programador): " +
       "{\"tipo\":\"equipe\",\"pedido\":\"o pedido completo, com todos os detalhes\"} passa um trabalho para a equipe. Use quando pedir camisa, estampa ou mockup, estratégia de venda, notícias, clima, pesquisa, trabalho longo, " +
-      "algo no COMPUTADOR/PC (abrir programa, volume do PC, ver a tela do PC) ou criar programa, site ou sistema. Na fala, diga só que passou para a equipe; nunca diga que já terminou. " +
+      "ver a tela do PC ou criar programa, site ou sistema. Na fala, diga só que passou para a equipe; nunca diga que já terminou. " +
+      "COMPUTADOR do Aécio: ação simples na hora: {\"tipo\":\"pc\",\"acao\":\"abrir_programa\",\"nome\":\"Word\"}, {\"tipo\":\"pc\",\"acao\":\"abrir_site\",\"url\":\"https://...\"}, " +
+      "{\"tipo\":\"pc\",\"acao\":\"volume\",\"valor\":\"aumentar|diminuir|mudo\"}, {\"tipo\":\"pc\",\"acao\":\"midia\",\"valor\":\"tocar|pausar|proxima|anterior\"}, {\"tipo\":\"pc\",\"acao\":\"bloquear\"}. " +
+      "Para USAR um programa ou site com mouse e teclado (clicar, escrever, preencher, procurar algo e tocar): {\"tipo\":\"pilotar\",\"pedido\":\"o objetivo completo, com os textos exatos\"}. Na fala, diga que vai fazer, nunca que já fez. " +
       "{\"tipo\":\"lembrar\",\"texto\":\"...\"} guarda um fato quando ele pedir para você lembrar de algo. " +
       "{\"tipo\":\"lembrete\",\"texto\":\"...\",\"quando\":\"AAAA-MM-DDTHH:MM\"} cria lembrete com dia e hora. " +
       (NAT ? "No app Android também: {\"tipo\":\"abrir_app\",\"nome\":\"YouTube\"}, {\"tipo\":\"alarme\",\"hora\":7,\"minuto\":30,\"mensagem\":\"...\"}, " +
@@ -713,7 +719,17 @@
         return j;
       }); });
   }
+  var pilotoAtivo = false; // ele está usando o computador agora
   function executarNaEquipe(ac) {
+    if (ac.tipo === "pc") { // ação simples: na hora, sem passar pela equipe
+      return apiAgentes("pc", { acao: ac.acao, nome: ac.nome, url: ac.url, valor: ac.valor, texto: ac.texto })
+        .then(function (j) { adicionarMensagem("ia", j.mensagem); })
+        .catch(function (e) { adicionarMensagem("ia", "No computador: " + e.message); mudarEstado("falando"); return falar("Não deu certo no computador. " + e.message); });
+    }
+    if (ac.tipo === "pilotar") {
+      return apiAgentes("pedir", { pedido: ac.pedido, pilotar: true }).then(function (j) { pilotoAtivo = true; acompanharEquipe(j.id, Date.now(), 0, true); })
+        .catch(function (e) { adicionarMensagem("ia", "Não consegui usar o computador: " + e.message + "."); });
+    }
     if (ac.tipo !== "equipe") {
       return apiAgentes(ac.tipo === "lembrar" ? "memoria" : "lembrete", { texto: ac.texto, quando: ac.quando })
         .then(function (j) { adicionarMensagem("ia", j.mensagem); }).catch(function (e) { adicionarMensagem("ia", "Não consegui guardar: " + e.message + "."); });
@@ -731,19 +747,20 @@
     });
     $("conversa").appendChild(li); li.scrollIntoView({ block: "end" });
   }
-  function acompanharEquipe(id, inicio, falhas) {
+  function acompanharEquipe(id, inicio, falhas, pil) {
     if (Date.now() - inicio > 20 * 60e3) { adicionarMensagem("ia", "A equipe está demorando. Veja o andamento na tela Agentes.", { link: "agentes.html" }); return; }
     setTimeout(function () {
       apiAgentes("tarefa", { id: id }).then(function (t) {
-        if (t.status !== "pronto" && t.status !== "erro") return acompanharEquipe(id, inicio, 0);
+        if (t.status !== "pronto" && t.status !== "erro") return acompanharEquipe(id, inicio, 0, pil);
+        if (pil) { pilotoAtivo = false; if (t.status === "erro") { t.status = "pronto"; t.resposta = t.fala = t.erro; } } // no computador, o erro também é falado
         var ok = t.status === "pronto";
         adicionarMensagem("ia", ok ? t.resposta : "A equipe não conseguiu: " + t.erro, { link: "agentes.html" });
         if (ok && t.imagens && t.imagens.length) mostrarImagens(t.imagens);
         if (ok) { historico.push({ papel: "model", texto: t.fala }); if (emConversa) { falasPendentes.push(t.fala); if (estado === "ouvindo" && OUV && OUV.ativo()) conversar(); } }
         // só fala se não for atropelar a conversa
         if (ok && (estado === "parado" || estado === "vigia")) { var antes = estado; pararVigiaDeVoz(); mudarEstado("falando"); falar(t.fala).then(function () { if (antes === "parado") mudarEstado("parado"); else voltarAVigia(); }); }
-      }).catch(function (e) { if (falhas < 5) acompanharEquipe(id, inicio, falhas + 1); else adicionarMensagem("ia", "Perdi o contato com a equipe: " + e.message); });
-    }, 3000);
+      }).catch(function (e) { if (falhas < 5) acompanharEquipe(id, inicio, falhas + 1, pil); else adicionarMensagem("ia", "Perdi o contato com a equipe: " + e.message); });
+    }, pil ? 1200 : 3000);
   }
   // lembretes: avisa enquanto o app estiver aberto
   setInterval(function () {
@@ -1041,7 +1058,7 @@
         }
         if (r.acao && r.acao.tipo === "foto") { emConversa = false; abrirCamera(); return; }
         if (r.acao && r.acao.tipo === "marketing") { emConversa = false; location.href = "marketing.html"; return; }
-        if (r.acao && /^(equipe|lembrar|lembrete)$/.test(r.acao.tipo)) return executarNaEquipe(r.acao);
+        if (r.acao && /^(equipe|lembrar|lembrete|pc|pilotar)$/.test(r.acao.tipo)) return executarNaEquipe(r.acao);
         if (r.acao && r.acao.tipo === "post_marketing") return criarRascunhoMarketing(r.acao);
         if (link) { emConversa = false; abrirLink(link); }
       });

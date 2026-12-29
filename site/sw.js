@@ -1,6 +1,6 @@
 // Service worker do HERUPU Mobile: guarda a "casca" do app para abrir rápido e funcionar como app instalado.
 // As conversas com o cérebro sempre vão para a internet.
-const VERSAO = "herupu-v48";
+const VERSAO = "herupu-v49";
 const CASCA = ["./", "index.html", "estilo.css", "nucleo.js", "juba.js", "ouvido.js", "app.js", "aovivo.js", "biblia.js", "agentes.html", "agentes.js", "manifest.webmanifest", "icone.svg", "icone-192.png", "icone-512.png"];
 
 self.addEventListener("install", (e) => {

@@ -14,6 +14,7 @@ const path = require("path");
 const crypto = require("crypto");
 const { PRODUTOS } = require("./estrategia");
 const camisas = require("./camisas");
+const pilotarPc = require("./piloto");
 
 const FUSO = "America/Belem"; // Macapá (UTC-3, sem horário de verão)
 
@@ -42,9 +43,9 @@ const AGENTES = {
   plataforma: { nome: "Plataforma HERUPU", funcao: "apps HERUPU Cliente e HERUPU Técnico: cadastro, chamados e atendimento de técnicos e clientes",
     guia: "O cadastro do técnico é grátis e o valor do serviço é combinado direto com o cliente. O que não estiver no conhecimento, diga que vai confirmar.",
     ferramentas: ["conhecimento"] },
-  computador: { nome: "Computador", funcao: "age no PC do Aécio: abrir programa ou site, volume, música, estado do PC, bloquear, mostrar aviso e ver a tela",
-    guia: "Faça só o que foi pedido. Se o PC estiver desligado ou recusar, diga isso claramente; nunca diga que fez sem o resultado da ferramenta.",
-    ferramentas: ["pc", "ver_tela"] },
+  computador: { nome: "Computador", funcao: "age no PC do Aécio: usa programas e sites com mouse e teclado, abre programa ou site, volume, música, estado do PC, bloquear, mostrar aviso e ver a tela",
+    guia: "Para uma ação simples use pc. Para usar um programa ou site (clicar, escrever, preencher, procurar) use pilotar UMA vez, com o objetivo completo. Faça só o que foi pedido. Se o PC estiver desligado ou recusar, diga isso claramente; nunca diga que fez sem o resultado da ferramenta.",
+    ferramentas: ["pc", "pilotar", "ver_tela"] },
   programador: { nome: "Programador", funcao: "cria e altera programas, sites, scripts e planilhas CSV na pasta de projetos do PC do Aécio, e roda com a aprovação dele",
     guia: "Projeto simples e completo, com arquivos inteiros (nunca trechos com reticências). Antes de alterar, use listar_arquivos e ler_arquivo. Use executar só quando precisar testar: ele aprova cada comando na tela do PC. No fim diga os arquivos criados, como abrir e o que não foi testado.",
     ferramentas: ["listar_arquivos", "ler_arquivo", "escrever_arquivo", "executar", "conhecimento"], voltas: 12 },
@@ -60,6 +61,7 @@ const FERRAMENTAS = {
   ver_lembretes: '{"nome":"ver_lembretes","args":{}} lista os lembretes futuros',
   rascunho_post: '{"nome":"rascunho_post","args":{"tema":"...","redes":["instagram"]}} cria um RASCUNHO no painel de marketing',
   criar_camisa: `{"nome":"criar_camisa","args":{"cor":"${camisas.CORES.join("|")}","cor_principal":"#ffffff","cor_destaque":"#e9b949","frente":{"simbolo":"${camisas.SIMBOLOS.join("|")} ou vazio","titulo":"até 25 letras","destaque":"complemento manuscrito, opcional","apoio":"frase menor, opcional","referencia":"João 3:16, opcional","fonte":"${camisas.FONTES.join("|")}","tamanho":"peito|grande"},"costas":{igual à frente}}} desenha o mockup; lado sem estampa fica {}. Para usar a imagem que ele mandou: {"usar_foto":true} no lado`,
+  pilotar: '{"nome":"pilotar","args":{"objetivo":"tudo o que fazer no computador, com os textos exatos"}} usa mouse e teclado no PC até terminar',
   pc: '{"nome":"pc","args":{"acao":"abrir_programa","nome":"Calculadora"}} ações: abrir_programa (nome), abrir_site (url), volume (valor: aumentar, diminuir, mudo), midia (valor: tocar, pausar, proxima, anterior), estado, bloquear, avisar (texto)',
   ver_tela: '{"nome":"ver_tela","args":{"pergunta":"..."}} olha a tela do PC (ele autoriza na hora) e responde',
   listar_arquivos: '{"nome":"listar_arquivos","args":{"projeto":"nome-do-projeto"}} (sem projeto: lista os projetos)',
@@ -181,8 +183,8 @@ module.exports = function criarAgentes({ chamarCerebro, cerebros, enviarJson, le
     guardar("Mockup", c.mockup); c.artes.forEach((x) => guardar("Estampa " + x.nome, x.png));
     return "Camisa criada. O mockup e " + c.artes.length + " arquivo(s) da estampa já aparecem na tela do Aécio.";
   };
-  async function noPc(tipo, args) {
-    const r = await pc.comando(tipo, args);
+  async function noPc(tipo, args, limite) {
+    const r = await pc.comando(tipo, args, null, limite);
     if (!r.ok) throw new Error(r.texto || "o computador recusou");
     return r;
   }
@@ -190,6 +192,19 @@ module.exports = function criarAgentes({ chamarCerebro, cerebros, enviarJson, le
   executar.pc = async (a) => {
     if (!ACOES_PC.includes(a.acao)) throw new Error("ação desconhecida");
     return (await noPc(a.acao, { nome: a.nome, url: a.url, texto: a.texto, acao: a.valor })).texto;
+  };
+  let pilotando = null; // { parar } do trabalho em andamento
+  executar.pilotar = async (a, _agente, passo) => {
+    if (pilotando) throw new Error("Já estou usando o computador em outro trabalho.");
+    const objetivo = texto(a.objetivo, 2000);
+    if (!objetivo) throw new Error("Falta dizer o que fazer no computador.");
+    const eu = pilotando = { parar: false };
+    try {
+      const r = await pilotarPc({ objetivo, contexto: `Agora: ${agoraBR()}\nMEMÓRIA SOBRE O AÉCIO:\n${memoriaTexto().slice(-1500) || "(vazia)"}`,
+        ia: (s, p, t) => ia(s, p, t, { aoUsar: (c) => { if (c && passo) passo.cerebro = c; } }), ordem: async (o) => (await noPc("piloto", o, 480000)).texto,
+        parar: () => eu.parar, anotar: (x) => { if (passo && x) { passo.andamento = x; salvar(); } } });
+      return (r.conseguiu ? "" : "Não consegui terminar. ") + r.resultado;
+    } finally { pilotando = null; }
   };
   executar.ver_tela = async (a) => {
     const t = await noPc("tela", {});
@@ -270,6 +285,13 @@ module.exports = function criarAgentes({ chamarCerebro, cerebros, enviarJson, le
 
   async function executarTarefa(t) {
     t.status = "trabalhando"; salvar();
+    if (t.direto) { // mouse e teclado: sem planejar nem juntar, para começar na hora
+      const p = { agente: "computador", nome: "Computador", tarefa: t.pedido, status: "trabalhando", usou: ["pilotar"], resultado: "" };
+      t.passos = [p]; salvar();
+      try { p.resultado = t.resposta = t.fala = texto(await executar.pilotar({ objetivo: t.pedido }, "computador", p), 2000); p.status = t.status = "pronto"; }
+      catch (e) { p.status = t.status = "erro"; p.resultado = t.erro = e.message; }
+      t.fim = new Date().toISOString(); salvar(); return;
+    }
     try {
       t.passos = await planejar(t.pedido); salvar();
       for (const p of t.passos) {
@@ -303,11 +325,12 @@ module.exports = function criarAgentes({ chamarCerebro, cerebros, enviarJson, le
     ocupado = true;
     try { let t; while ((t = db.tarefas.find((x) => x.status === "fila"))) await executarTarefa(t); } finally { ocupado = false; }
   }
-  function pedir(pedido) {
+  function pedir(pedido, direto) {
     pedido = texto(pedido, 4000);
     if (!pedido) throw Object.assign(new Error("Escreva o que você precisa."), { status: 400 });
     if (db.tarefas.filter((x) => x.status === "fila").length >= 10) throw Object.assign(new Error("Já tem 10 pedidos na fila. Espere um pouco."), { status: 429 });
     const t = { id: novoId(), pedido, status: "fila", passos: [], resposta: "", fala: "", em: new Date().toISOString() };
+    if (direto) t.direto = true;
     db.tarefas.push(t);
     while (db.tarefas.length > 80) { const i = db.tarefas.findIndex((x) => x.status === "pronto" || x.status === "erro"); if (i < 0) break; db.tarefas.splice(i, 1); }
     salvar();
@@ -339,7 +362,9 @@ module.exports = function criarAgentes({ chamarCerebro, cerebros, enviarJson, le
       pcs: pc ? pc.publico() : [],
       lembretes: db.lembretes.slice().sort((a, b) => Date.parse(a.quando) - Date.parse(b.quando)),
     });
-    if (rota === "pedir") return enviarJson(res, 200, { id: pedir(c.pedido).id });
+    if (rota === "pedir") return enviarJson(res, 200, { id: pedir(c.pedido, c.pilotar === true).id });
+    if (rota === "pc") return enviarJson(res, 200, { ok: true, mensagem: await executar.pc(c) });
+    if (rota === "parar") { const tinha = !!pilotando; if (pilotando) pilotando.parar = true; return enviarJson(res, 200, { ok: true, tinha }); }
     if (rota === "tarefa") { const t = db.tarefas.find((x) => x.id === String(c.id || "")); return t ? enviarJson(res, 200, t) : enviarJson(res, 404, { erro: "Pedido não encontrado." }); }
     if (rota === "cerebros") return enviarJson(res, 200, cerebros.estado());
     if (rota === "cerebros-salvar") return enviarJson(res, 200, cerebros.configurar(c));

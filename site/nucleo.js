@@ -115,7 +115,7 @@
   }
 
   // ------------------------------------------------------------ resposta do cérebro
-  var ACOES = ["ligar", "whatsapp", "mapa", "abrir_site", "pesquisar", "foto", "biblia", "devocional", "plano", "abrir_app", "alarme", "timer", "lanterna", "volume", "navegar", "tocar", "escrever", "rolar", "ler_tela", "dispositivo", "marketing", "post_marketing", "musica", "equipe", "lembrar", "lembrete"];
+  var ACOES = ["ligar", "whatsapp", "mapa", "abrir_site", "pesquisar", "foto", "biblia", "devocional", "plano", "abrir_app", "alarme", "timer", "lanterna", "volume", "navegar", "tocar", "escrever", "rolar", "ler_tela", "dispositivo", "marketing", "post_marketing", "musica", "equipe", "pc", "pilotar", "lembrar", "lembrete"];
 
   function lerResposta(texto) {
     var bruto = String(texto || "").trim();

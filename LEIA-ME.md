@@ -203,3 +203,10 @@ Opcional no `.env`: `EDITOR_WHISPER_MODELO=base` (mais rápido, menos preciso), 
 - `ouvido.js` + `ferramentas/ouvir.py`: transcrevem a fala dentro do servidor (cerca de 1,4 GB de memória). O áudio não é gravado. No navegador, `site/ouvido.js` manda só os trechos com fala. O botão **DESLIGAR ESCUTA** desliga o microfone.
 - `camisas.js`: agente Estampas, mockup frente e costas e arquivo da estampa em PNG transparente de 3500 px. Fontes em `marca/fontes` (licença OFL).
 - Atualizar, no Termius: `bash /opt/HERUPU-SERVIDOR/ferramentas/atualizar.sh`
+
+## HERUPU no Windows (mouse e teclado)
+
+- `site/pc/instalar-herupu-pc.cmd` baixa `HERUPU.cs` e `herupu-pc.js` e monta o `HERUPU.exe` no próprio PC, em `%LOCALAPPDATA%\HERUPU-PC`. Registro em `registro.txt`, na mesma pasta.
+- `piloto.js` (servidor) lê a janela e pede os passos. Quem decide o que pode é o PC: enviar, publicar, comprar, pagar, apagar e instalar sempre perguntam; senha, banco e terminal são recusados.
+- Parar: Esc, mexer o mouse, dizer "pare" ou menu do ícone perto do relógio.
+- Permissões em `%USERPROFILE%\.herupu-pc\config.json`.

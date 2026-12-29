@@ -11,7 +11,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 
-const TIPOS_PC = ["abrir_programa", "abrir_site", "volume", "midia", "estado", "bloquear", "avisar", "tela", "escrever_arquivo", "ler_arquivo", "listar_arquivos", "executar"];
+const TIPOS_PC = ["abrir_programa", "abrir_site", "volume", "midia", "estado", "bloquear", "avisar", "tela", "escrever_arquivo", "ler_arquivo", "listar_arquivos", "executar", "piloto"];
 const resumo = (t) => crypto.createHash("sha256").update(String(t)).digest("hex");
 const LETRAS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // sem letras que se confundem
 
