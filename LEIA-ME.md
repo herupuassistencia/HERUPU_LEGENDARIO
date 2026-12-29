@@ -114,6 +114,12 @@ segurança, sistemas, marketing, plataforma, computador e programador, e junta t
 - **Saber:** o que você ensina (preços, serviços, regras) e a memória sobre você. **Agenda:** lembretes.
 - Nenhum agente publica, envia ou compra: no Marketing eles só criam rascunho.
 
+## Cérebros (Agentes → Cérebro)
+- **Conversa em tempo real** (`conversa.js`): ele fala cada frase enquanto ainda pensa no resto. Precisa entrar uma vez na tela Agentes em cada aparelho.
+- **NVIDIA** ou **Gemini** primeiro; se um demorar ou falhar, o outro responde, e depois as IAs grátis de sempre. **Comparar** mede os dois.
+- A chave da NVIDIA é de teste: só conversa e agentes do dono; o marketing não usa.
+- **Claude** opcional e pago, só para o agente Programador, com teto mensal. Chaves em `dados/cerebros.json` (permissão 600, fora do Git).
+
 ## HERUPU no PC (Windows)
 Agentes → PC → **Ligar um computador**: baixe o instalador no PC e digite o código (10 minutos, uso único). Precisa do Node.js.
 O PC abre a conexão; nenhuma porta fica aberta. Permissões em `%USERPROFILE%\.herupu-pc\config.json`: "sempre", "perguntar" ou "nunca".

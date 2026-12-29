@@ -84,7 +84,7 @@ function lerQuando(q) {
 const desfazer = (t) => String(t || "").replace(/<!\[CDATA\[|\]\]>/g, "").replace(/<[^>]+>/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
   .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 
-module.exports = function criarAgentes({ chamarCerebro, enviarJson, lerCorpo, autorizado, criarRascunho, pc, DIR_DADOS, buscar = fetch }) {
+module.exports = function criarAgentes({ chamarCerebro, cerebros, enviarJson, lerCorpo, autorizado, criarRascunho, pc, DIR_DADOS, buscar = fetch }) {
   const ARQ = path.join(DIR_DADOS, "agentes.json");
   fs.mkdirSync(DIR_DADOS, { recursive: true });
   let salvo = {};
@@ -190,17 +190,17 @@ module.exports = function criarAgentes({ chamarCerebro, enviarJson, lerCorpo, au
   for (const f of ["listar_arquivos", "ler_arquivo", "escrever_arquivo", "executar"]) executar[f] = async (a) => (await noPc(f, a)).texto;
 
   // ------------------------------------------------------------ cérebro
-  async function ia(sistema, pedido, temperatura = 0.5) {
+  async function ia(sistema, pedido, temperatura = 0.5, opcoes = {}) {
     let erro = "";
     for (let i = 0; i < 2; i++) { // IA grátis às vezes devolve JSON quebrado: tenta mais uma vez
       const r = await chamarCerebro({
         systemInstruction: { parts: [{ text: sistema }] },
         contents: [{ role: "user", parts: [{ text: pedido }] }],
         generationConfig: { responseMimeType: "application/json", temperature: temperatura },
-      });
+      }, opcoes);
       if (!r.ok) throw new Error("A IA não respondeu agora (" + texto(r.erro, 120) + ").");
       const j = lerJson(r.texto);
-      if (j) return j;
+      if (j) { if (opcoes.aoUsar) opcoes.aoUsar(r.cerebro); return j; }
       erro = "A IA respondeu num formato inesperado. Tente de novo.";
     }
     throw new Error(erro);
@@ -232,7 +232,7 @@ module.exports = function criarAgentes({ chamarCerebro, enviarJson, lerCorpo, au
     const voltas = a.voltas || 5;
     const feitas = new Set();
     for (let volta = 0; volta < voltas; volta++) {
-      const j = await ia(sistema, base + (obs ? "\n\nRESULTADO DAS FERRAMENTAS:\n" + obs.slice(-24000) : "") + (volta === voltas - 1 ? "\n\nTermine agora: responda com resultado." : ""));
+      const j = await ia(sistema, base + (obs ? "\n\nRESULTADO DAS FERRAMENTAS:\n" + obs.slice(-24000) : "") + (volta === voltas - 1 ? "\n\nTermine agora: responda com resultado." : ""), 0.5, { programar: passo.agente === "programador", aoUsar: (c) => { if (c) passo.cerebro = c; } });
       const f = j.ferramenta;
       if (f && f.nome && volta < voltas - 1) {
         const args = f.args && typeof f.args === "object" ? f.args : {};
@@ -270,9 +270,9 @@ module.exports = function criarAgentes({ chamarCerebro, enviarJson, lerCorpo, au
       try {
         const j = await ia("Você é o HERUPU, assistente do Aécio. Junte o trabalho da equipe numa resposta só, completa e organizada, em português simples. " +
           "Não invente nada além do que a equipe entregou e só diga que algo foi feito se estiver no trabalho dela. Mantenha as fontes. Se algum agente falhou, avise." +
-          'Responda só com JSON: {"resposta":"texto completo","fala":"resumo de 1 a 3 frases para falar em voz alta"}',
+          'Responda só com JSON: {"resposta":"texto completo","fala":"explicação para ser OUVIDA por quem não vai ler: de 3 a 7 frases naturais, com o que foi feito, o mais importante e o que falta decidir; sem listas, códigos, links ou símbolos"}',
           `PEDIDO: ${t.pedido}\n\n` + prontos.map((p) => `[${p.nome}; ferramentas usadas: ${p.usou.join(", ") || "nenhuma"}] ${p.resultado}`).join("\n\n") + (falhas.length ? "\n\nFALHARAM: " + falhas.join(", ") : ""));
-        t.resposta = texto(j.resposta, 12000); t.fala = texto(j.fala, 600);
+        t.resposta = texto(j.resposta, 12000); t.fala = texto(j.fala, 1400);
       } catch { /* o trabalho está pronto: entrega sem a junção */ }
       if (!t.resposta) t.resposta = prontos.map((p) => p.nome + ":\n" + p.resultado).join("\n\n");
       if (!t.fala) t.fala = "Terminei. O resultado completo está na tela.";
@@ -326,8 +326,9 @@ module.exports = function criarAgentes({ chamarCerebro, enviarJson, lerCorpo, au
     });
     if (rota === "pedir") return enviarJson(res, 200, { id: pedir(c.pedido).id });
     if (rota === "tarefa") { const t = db.tarefas.find((x) => x.id === String(c.id || "")); return t ? enviarJson(res, 200, t) : enviarJson(res, 404, { erro: "Pedido não encontrado." }); }
-    // o que o assistente precisa saber para conversar: memória e conhecimento ligado ao assunto
-    if (rota === "contexto") return enviarJson(res, 200, { memoria: memoriaTexto(), conhecimento: procurar(texto(c.mensagem, 1000), null, 3).join("\n\n").slice(0, 4000) });
+    if (rota === "cerebros") return enviarJson(res, 200, cerebros.estado());
+    if (rota === "cerebros-salvar") return enviarJson(res, 200, cerebros.configurar(c));
+    if (rota === "cerebros-testar") return enviarJson(res, 200, { testes: await cerebros.testar() });
     if (rota === "avisos") { // lembretes vencidos: entrega uma vez só
       const v = db.lembretes.filter((l) => !l.avisado && Date.parse(l.quando) <= Date.now());
       if (v.length) { v.forEach((l) => { l.avisado = true; }); db.lembretes = db.lembretes.filter((l) => !l.avisado || Date.parse(l.quando) > Date.now() - 7 * 864e5); salvar(); }
@@ -356,5 +357,11 @@ module.exports = function criarAgentes({ chamarCerebro, enviarJson, lerCorpo, au
     tratar(req, res, url).catch((e) => enviarJson(res, e instanceof SyntaxError ? 400 : e.status || 400, { erro: e instanceof SyntaxError ? "Pedido inválido." : e.message }));
     return true;
   }
-  return { rotear, pedir, _db: db, _lerQuando: lerQuando, _executar: executar };
+  // o que a conversa precisa saber: memória, conhecimento ligado ao assunto e o último trabalho da equipe
+  function contexto(mensagem) {
+    const t = db.tarefas.filter((x) => x.status === "pronto").slice(-1)[0];
+    return [memoriaTexto(), procurar(texto(mensagem, 1000), null, 3).join("\n\n").slice(0, 4000),
+      t ? `ÚLTIMO TRABALHO DA EQUIPE\nPedido: ${t.pedido.slice(0, 500)}\nResultado: ${t.resposta.slice(0, 5000)}` : ""].filter(Boolean).join("\n\n");
+  }
+  return { rotear, pedir, contexto, _db: db, _lerQuando: lerQuando, _executar: executar };
 };

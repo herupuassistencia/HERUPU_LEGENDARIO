@@ -11,7 +11,7 @@
 <style>
   .vista { display: flex; flex-direction: column; gap: 12px; }
   .vista[hidden], [hidden] { display: none !important; }
-  .abas { grid-template-columns: repeat(4, 1fr); }
+  .abas { grid-template-columns: repeat(5, 1fr); }
   .abas button { font-size: 11px; letter-spacing: .5px; }
   textarea, input[type=text], input[type=password], input[type=datetime-local], select { width: 100%; }
   .campo { display: block; margin: 12px 0 6px; font-size: 14px; }
@@ -49,6 +49,7 @@
       <button type="button" role="tab" data-aba="pedidos" aria-selected="true">PEDIDOS</button>
       <button type="button" role="tab" data-aba="saber" aria-selected="false">SABER</button>
       <button type="button" role="tab" data-aba="agenda" aria-selected="false">AGENDA</button>
+      <button type="button" role="tab" data-aba="cerebro" aria-selected="false">CÉREBRO</button>
       <button type="button" role="tab" data-aba="pc" aria-selected="false">PC</button>
     </div>
     <br>
@@ -79,6 +80,30 @@
           <label class="campo" for="lQuando">Dia e hora (Macapá)</label><input id="lQuando" type="datetime-local"><button class="botao principal" type="submit">CRIAR</button></form>
         <p class="nota">O aviso aparece no app aberto e na tela do PC ligado ao HERUPU.</p></section>
       <section class="painel"><h2 class="titulo-secao">LEMBRETES</h2><div id="lembretes"></div></section>
+    </main>
+    <main class="vista" data-vista="cerebro" hidden>
+      <section class="painel"><h2 class="titulo-secao">CONVERSA</h2>
+        <form id="formCerebro">
+          <label class="campo" for="cOrdem">Quem responde primeiro</label>
+          <select id="cOrdem"><option value="nvidia">NVIDIA, com o Gemini de reserva</option><option value="gemini">Gemini, com a NVIDIA de reserva</option></select>
+          <label class="campo" for="cNvidia">Chave da NVIDIA <span id="cNvidiaFim" class="nota"></span></label>
+          <input id="cNvidia" type="password" autocomplete="off" placeholder="nvapi-…">
+          <p class="nota">É uma chave de teste: use para conversar e projetar, não para atender clientes. Não fale dados de clientes por ela.</p>
+          <p class="nota" id="cGemini"></p>
+          <details><summary>Modelos</summary>
+            <label class="campo" for="cModeloNvidia">Modelo da NVIDIA</label><input id="cModeloNvidia" type="text">
+            <label class="campo" for="cModeloGemini">Modelo do Gemini</label><input id="cModeloGemini" type="text"></details>
+          <button class="botao principal" type="submit">SALVAR</button></form>
+        <button class="botao" type="button" id="testarCerebros">COMPARAR NVIDIA E GEMINI</button><div id="testes"></div></section>
+      <section class="painel"><h2 class="titulo-secao">CLAUDE (OPCIONAL E PAGO)</h2>
+        <p class="nota">Quando ligado, só o agente Programador usa. É cobrado pela Anthropic por uso, com chave e créditos da API.</p>
+        <form id="formClaude">
+          <label class="campo" for="cClaude">Chave do Claude <span id="cClaudeFim" class="nota"></span></label><input id="cClaude" type="password" autocomplete="off" placeholder="sk-ant-…">
+          <label class="campo" for="cModeloClaude">Modelo</label><select id="cModeloClaude"><option value="claude-sonnet-5-6">Sonnet 5.6 (mais barato)</option><option value="claude-opus-5-6">Opus 5.6 (mais capaz, dobro do preço)</option></select>
+          <label class="campo" for="cTeto">Teto por mês, em dólares</label><input id="cTeto" type="text" inputmode="numeric">
+          <label class="campo"><input id="cUsar" type="checkbox"> Usar o Claude para programar</label>
+          <p class="nota" id="cGasto"></p>
+          <button class="botao principal" type="submit">SALVAR</button></form></section>
     </main>
     <main class="vista" data-vista="pc" hidden>
       <section class="painel"><h2 class="titulo-secao">SEUS COMPUTADORES</h2><div id="pcs"></div>

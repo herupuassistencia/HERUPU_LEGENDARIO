@@ -37,7 +37,7 @@
   function pintar() {
     lista("tarefas", dados.tarefas.map(function (t) {
       var det = t.passos.some(function (p) { return p.resultado; }) ? el("details", {}, [el("summary", { texto: "Ver o trabalho de cada um" })].concat(t.passos.filter(function (p) { return p.resultado; })
-        .map(function (p) { return el("p", { texto: p.nome + (p.usou.length ? " (" + p.usou.join(", ") + ")" : "") + ":\n" + p.resultado }); }))) : null;
+        .map(function (p) { return el("p", { texto: p.nome + (p.cerebro ? " [" + p.cerebro + "]" : "") + (p.usou.length ? " (" + p.usou.join(", ") + ")" : "") + ":\n" + p.resultado }); }))) : null;
       if (det) { det.open = !!abertos[t.id]; det.addEventListener("toggle", function () { abertos[t.id] = det.open; }); }
       return el("article", { classe: "item" }, [
         el("strong", { texto: t.pedido }), el("div", { classe: "nota", texto: data(t.em) + " · " + NOMES[t.status] }),
@@ -74,6 +74,31 @@
   formulario("formSaber", "agentes/conhecimento", function () { return { agente: $("sAgente").value, titulo: $("sTitulo").value, texto: $("sTexto").value }; }, function () { $("sTitulo").value = $("sTexto").value = ""; });
   formulario("formMemoria", "agentes/memoria", function () { return { texto: $("mTexto").value }; }, function () { $("mTexto").value = ""; });
   formulario("formLembrete", "agentes/lembrete", function () { return { texto: $("lTexto").value, quando: $("lQuando").value }; }, function () { $("lTexto").value = ""; });
+  // ---- cérebros
+  function pintarCerebro(c) {
+    $("cOrdem").value = c.ordem; $("cModeloNvidia").value = c.modeloNvidia; $("cModeloGemini").value = c.modeloGemini;
+    $("cNvidiaFim").textContent = c.nvidia ? "(salva " + c.nvidia + ")" : ""; $("cClaudeFim").textContent = c.claude ? "(salva " + c.claude + ")" : "";
+    $("cGemini").textContent = c.gemini ? "Gemini: chave já configurada no servidor." : "Gemini: sem chave. Configure em Marketing → Ajustes → Conta Google PRO.";
+    $("cModeloClaude").value = c.modeloClaude; $("cTeto").value = c.tetoClaude; $("cUsar").checked = c.usarClaude;
+    $("cGasto").textContent = "Gasto estimado neste mês: US$ " + c.gastoClaude.toFixed(2) + " de US$ " + c.tetoClaude + ".";
+    $("cNvidia").value = $("cClaude").value = "";
+  }
+  function salvarCerebro(form, corpo) {
+    form.addEventListener("submit", function (e) {
+      e.preventDefault(); aviso("");
+      api("agentes/cerebros-salvar", corpo()).then(function (c) { pintarCerebro(c); aviso("Salvo."); }).catch(function (x) { aviso(x.message); });
+    });
+  }
+  salvarCerebro($("formCerebro"), function () { var c = { ordem: $("cOrdem").value, modeloNvidia: $("cModeloNvidia").value.trim(), modeloGemini: $("cModeloGemini").value.trim() }; if ($("cNvidia").value) c.nvidia = $("cNvidia").value; return c; });
+  salvarCerebro($("formClaude"), function () { var c = { modeloClaude: $("cModeloClaude").value, tetoClaude: $("cTeto").value, usarClaude: $("cUsar").checked }; if ($("cClaude").value) c.claude = $("cClaude").value; return c; });
+  document.querySelector("[data-aba=cerebro]").addEventListener("click", function () { api("agentes/cerebros").then(pintarCerebro).catch(function (e) { aviso(e.message); }); });
+  $("testarCerebros").addEventListener("click", function () {
+    var b = this; b.disabled = true; aviso(""); $("testes").textContent = "Perguntando aos dois…";
+    api("agentes/cerebros-testar").then(function (j) {
+      lista("testes", j.testes.map(function (t) { return el("div", { classe: "item" }, [el("strong", { texto: t.cerebro === "nvidia" ? "NVIDIA" : "Gemini" }),
+        el("div", { classe: "nota", texto: t.erro ? "Não respondeu: " + t.erro : "Começou em " + (t.comecou / 1000).toFixed(1) + " s, terminou em " + (t.total / 1000).toFixed(1) + " s" }), t.texto ? el("p", { texto: t.texto }) : null]); }), "");
+    }).catch(function (e) { $("testes").textContent = ""; aviso(e.message); }).then(function () { b.disabled = false; });
+  });
   $("novoPc").addEventListener("click", function () {
     aviso(""); api("pc/codigo").then(function (j) { $("codigo").textContent = j.codigo.slice(0, 4) + "-" + j.codigo.slice(4); $("caixaCodigo").hidden = false; }).catch(function (e) { aviso(e.message); });
   });

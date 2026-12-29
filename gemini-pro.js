@@ -156,5 +156,5 @@ module.exports = function criarGeminiPro({ DIR_DADOS }) {
   function liberarImagem() { cfg.imagem = Object.assign(img(), { bloqueadoAte: "", motivo: "" }); salvar(); }
 
   if (chave()) setTimeout(() => descobrir().catch(() => {}), 20e3).unref();
-  return { salvarChave, remover, texto, imagem, imagemDisponivel, estado, liberarImagem, temChave: () => Boolean(chave()) };
+  return { salvarChave, remover, texto, imagem, imagemDisponivel, estado, liberarImagem, temChave: () => Boolean(chave()), chave };
 };

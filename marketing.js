@@ -1898,5 +1898,5 @@ module.exports = function criarMarketing({ chamarCerebro: cerebroGratis, enviarJ
     return true;
   }
 
-  return { rotear, autorizado, chamarCerebro, criarRascunho, publicar, rodarAgenda, rodarPiloto, _db: () => db };
+  return { rotear, autorizado, chaveGemini: () => gpro.chave(), chamarCerebro, criarRascunho, publicar, rodarAgenda, rodarPiloto, _db: () => db };
 };

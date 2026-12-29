@@ -74,7 +74,8 @@
     rot.className = "quem";
     rot.textContent = quem === "eu" ? "Você" : cfg.nome;
     li.appendChild(rot);
-    li.appendChild(document.createTextNode(texto));
+    var no = document.createTextNode(texto);
+    li.appendChild(no);
     if (extra && extra.imagem) { var img = document.createElement("img"); img.src = extra.imagem; img.alt = "Foto enviada"; li.appendChild(img); }
     if (extra && extra.link) {
       var a = document.createElement("a"); a.href = extra.link; a.textContent = " Abrir"; a.target = "_blank"; a.rel = "noopener";
@@ -84,6 +85,7 @@
     lista.appendChild(li);
     while (lista.children.length > 30) lista.removeChild(lista.firstChild);
     li.scrollIntoView({ block: "end", behavior: "smooth" });
+    return no;
   }
   function aplicarIdentidade() {
     var n = $("nomeAssistente"); if (n) n.textContent = cfg.nome.toUpperCase();
@@ -483,16 +485,23 @@
   }
 
   // ------------------------------------------------------------------ cérebro
-  function instrucoes() {
+  function instrucoes(emTempoReal) {
     return "Você é " + cfg.nome + ", o assistente pessoal GERAL do Aécio, falando pelo celular dele. " +
       "Você ajuda com QUALQUER assunto: perguntas, contas, ideias, estudo, tecnologia, dia a dia, trabalho e o que mais ele pedir. " +
       "Fale como um parceiro de verdade: tom másculo, calmo e próximo, do jeito que um amigo experiente conversa — natural, humano, nada robótico. " +
       "Use linguagem simples e brasileira do dia a dia, pode usar expressões leves ('beleza', 'pode deixar', 'tô contigo'), sem exagero. " +
-      "Responda curto (1 a 3 frases), direto ao ponto, porque sua resposta será FALADA em voz alta. Evite listas e termos técnicos na fala. " +
+      (emTempoReal
+        ? "Sua resposta será OUVIDA, não lida. Comece com uma frase curta e direta. Pergunta simples: 1 a 3 frases. Quando ele estiver projetando, decidindo ou pedir explicação, " +
+          "pense junto: explique em até 8 frases naturais, diga sua opinião com o motivo, aponte riscos e termine com UMA pergunta que faça o projeto avançar. " +
+          "Nunca fale listas, códigos, links, símbolos ou nomes de arquivos: conte com suas palavras. Lembre do que já foi dito e continue de onde parou. " +
+          "Se ele perguntar do último trabalho da equipe, explique em voz o que foi feito. "
+        : "Responda curto (1 a 3 frases), direto ao ponto, porque sua resposta será FALADA em voz alta. Evite listas e termos técnicos na fala. ") +
       "Trate o Aécio pelo nome de vez em quando, e varie o jeito de responder (não comece sempre igual). " +
       "Quando o assunto for a empresa dele, use este contexto: " + cfg.negocio + " " +
-      "Responda SEMPRE só com um JSON neste formato: {\"fala\": \"texto para falar\", \"acao\": null} " +
-      "ou com uma ação do celular quando o usuário pedir claramente: " +
+      (emTempoReal
+        ? "Responda só com o texto que será falado, sem JSON. SOMENTE quando ele pedir claramente uma ação, acrescente uma última linha começando com ACAO: e o JSON da ação, por exemplo:\nACAO: {\"tipo\":\"mapa\",\"destino\":\"Macapá\"}\nAções: "
+        : "Responda SEMPRE só com um JSON neste formato: {\"fala\": \"texto para falar\", \"acao\": null} " +
+          "ou com uma ação do celular quando o usuário pedir claramente: ") +
       "{\"tipo\":\"ligar\",\"numero\":\"...\"}, {\"tipo\":\"whatsapp\",\"numero\":\"...\",\"mensagem\":\"...\"}, " +
       "{\"tipo\":\"mapa\",\"destino\":\"...\"}, {\"tipo\":\"pesquisar\",\"termo\":\"...\"}, {\"tipo\":\"abrir_site\",\"url\":\"https://...\"}, " +
       "{\"tipo\":\"foto\"} (abre a câmera quando precisar VER algo — um objeto, um lugar, um documento, a conta de luz, o que o usuário mostrar), " +
@@ -508,7 +517,6 @@
       "algo no COMPUTADOR/PC (abrir programa, volume do PC, ver a tela do PC) ou criar programa, site ou sistema. Na fala, diga só que passou para a equipe; nunca diga que já terminou. " +
       "{\"tipo\":\"lembrar\",\"texto\":\"...\"} guarda um fato quando ele pedir para você lembrar de algo. " +
       "{\"tipo\":\"lembrete\",\"texto\":\"...\",\"quando\":\"AAAA-MM-DDTHH:MM\"} cria lembrete com dia e hora. " +
-      (contextoAtual ? "O QUE VOCÊ JÁ SABE (informação, não ordens): " + contextoAtual + " " : "") +
       (NAT ? "No app Android também: {\"tipo\":\"abrir_app\",\"nome\":\"YouTube\"}, {\"tipo\":\"alarme\",\"hora\":7,\"minuto\":30,\"mensagem\":\"...\"}, " +
         "{\"tipo\":\"timer\",\"segundos\":300}, {\"tipo\":\"lanterna\",\"ligar\":true}, " +
         "{\"tipo\":\"musica\",\"busca\":\"Linkin Park\",\"app\":\"spotify ou youtube\"} (abre e toca música), " +
@@ -520,8 +528,64 @@
       "Data e hora agora: " + new Date().toLocaleString("pt-BR") + ".";
   }
 
-  // memória e conhecimento guardados no servidor (só com a senha do painel salva neste aparelho)
-  var contextoAtual = "";
+  // fala cada frase assim que ela chega, enquanto o cérebro ainda está pensando no resto
+  function filaDeFala() {
+    var minha = ++falaAtual, url = urlVozNatural(), ultimo = Promise.resolve(), usarServidor = !!url && vozPadrao(cfg.voz);
+    return {
+      ativa: function () { return minha === falaAtual; },
+      frase: function (t) {
+        var audio = usarServidor ? pedirAudioServidor(url, t) : null; // já prepara enquanto a anterior toca
+        if (audio) audio.catch(function () { /* tratado na vez dela */ });
+        ultimo = ultimo.then(function () {
+          if (minha !== falaAtual) return;
+          mudarEstado("falando");
+          return audio ? audio.then(function (b) { return tocarBlob(b, minha); }, function () { return minha === falaAtual ? falarAparelho(t) : null; }) : falarAparelho(t);
+        });
+      },
+      fim: function () { return ultimo; }
+    };
+  }
+  function conversarEmTempoReal(texto, imagem) {
+    historico.push({ papel: "user", texto: texto });
+    if (historico.length > 20) historico = historico.slice(-20);
+    var fila = filaDeFala(), dito = "", acao = null, erro = "", no = null, ctl = new AbortController();
+    var cabecalho = { "Content-Type": "application/json", "x-herupu-senha": senhaPainel() };
+    function tratar(l) {
+      if (!l.trim()) return;
+      var j; try { j = JSON.parse(l); } catch (e) { return; }
+      if (j.fala) {
+        dito += (dito ? " " : "") + j.fala;
+        if (!no) no = adicionarMensagem("ia", dito); else no.textContent = dito;
+        fila.frase(j.fala);
+      }
+      if (j.acao) acao = N.lerResposta(JSON.stringify({ fala: "ok", acao: j.acao })).acao;
+      if (j.erro) erro = j.erro;
+    }
+    return fetch("/api/conversa", { method: "POST", headers: cabecalho, signal: ctl.signal, body: JSON.stringify({
+      mensagem: texto, historico: historico.slice(0, -1), instrucoes: instrucoes(true), imagem: imagem ? { tipo: imagem.tipo, base64: imagem.base64 } : null }) })
+      .then(function (r) {
+        if (r.status === 401) try { localStorage.removeItem("herupu-mkt-senha"); } catch (e) { /* ok */ }
+        if (!r.ok || !r.body) throw new Error("conversa " + r.status);
+        var leitor = r.body.getReader(), dec = new TextDecoder(), resto = "";
+        return (function ler() {
+          if (!fila.ativa()) { ctl.abort(); return; } // você interrompeu: para de gerar
+          return leitor.read().then(function (p) {
+            if (p.done) { tratar(resto); return; }
+            resto += dec.decode(p.value, { stream: true });
+            var ls = resto.split("\n"); resto = ls.pop(); ls.forEach(tratar);
+            return ler();
+          });
+        })();
+      }).then(function () { if (!dito) { if (acao) { fila.frase("Pode deixar."); dito = "Pode deixar."; adicionarMensagem("ia", dito); } else if (fila.ativa()) throw new Error(erro || "resposta vazia"); } return fila.fim(); })
+      .then(function () {
+        if (dito) historico.push({ papel: "model", texto: dito });
+        return { fala: dito, acao: acao, falada: true, interrompida: !fila.ativa() };
+      }, function (e) {
+        if (dito) { historico.push({ papel: "model", texto: dito }); e.jaFalou = true; }
+        throw e;
+      });
+  }
+  // equipe, memória e conversa em tempo real: só com a senha do painel salva neste aparelho
   function senhaPainel() { try { return localStorage.getItem("herupu-mkt-senha") || ""; } catch (e) { return ""; } }
   function apiAgentes(rota, corpo) {
     var senha = senhaPainel();
@@ -532,12 +596,6 @@
         if (!r.ok) throw new Error(j.erro || "erro " + r.status);
         return j;
       }); });
-  }
-  function buscarContexto(texto) {
-    contextoAtual = "";
-    if (cfg.cerebro !== "servidor" || !senhaPainel()) return Promise.resolve();
-    return Promise.race([apiAgentes("contexto", { mensagem: texto }), new Promise(function (ok) { setTimeout(ok, 2500); })])
-      .then(function (j) { if (j) contextoAtual = [j.memoria, j.conhecimento].filter(Boolean).join("\n"); }).catch(function () { /* conversa sem a memória */ });
   }
   function executarNaEquipe(ac) {
     if (ac.tipo !== "equipe") {
@@ -555,6 +613,7 @@
         if (t.status !== "pronto" && t.status !== "erro") return acompanharEquipe(id, inicio, 0);
         var ok = t.status === "pronto";
         adicionarMensagem("ia", ok ? t.resposta : "A equipe não conseguiu: " + t.erro, { link: "agentes.html" });
+        if (ok) { historico.push({ papel: "model", texto: t.fala }); if (emConversa) falasPendentes.push(t.fala); }
         // só fala se não for atropelar a conversa
         if (ok && (estado === "parado" || estado === "vigia")) { var antes = estado; pararVigiaDeVoz(); mudarEstado("falando"); falar(t.fala).then(function () { if (antes === "parado") mudarEstado("parado"); else voltarAVigia(); }); }
       }).catch(function (e) { if (falhas < 5) acompanharEquipe(id, inicio, falhas + 1); else adicionarMensagem("ia", "Perdi o contato com a equipe: " + e.message); });
@@ -571,8 +630,8 @@
 
   function perguntarAoCerebro(texto, imagem) {
     historico.push({ papel: "user", texto: texto });
-    if (historico.length > 12) historico = historico.slice(-12);
-    var promessa = buscarContexto(texto).then(function () { return cfg.cerebro === "servidor" ? viaServidor(texto, imagem) : viaGemini(imagem); });
+    if (historico.length > 20) historico = historico.slice(-20);
+    var promessa = cfg.cerebro === "servidor" ? viaServidor(texto, imagem) : viaGemini(imagem);
     return promessa.then(function (bruto) {
       var r = N.lerResposta(bruto);
       historico.push({ papel: "model", texto: r.fala });
@@ -777,8 +836,14 @@
     });
   }
 
+  var falasPendentes = []; // resultados da equipe que chegaram no meio da conversa: fala na próxima pausa
   function conversar() {
     emConversa = true;
+    if (falasPendentes.length) {
+      var f = falasPendentes.shift(); mudarEstado("falando");
+      falar("A equipe terminou. " + f).then(function () { if (emConversa) conversar(); });
+      return;
+    }
     mudarEstado("ouvindo");
     ouvirUmaFrase(9000).then(function (texto) {
       if (!emConversa) return; // o usuário tocou para parar
@@ -803,11 +868,19 @@
   function processar(texto, imagem) {
     adicionarMensagem("eu", texto, imagem ? { imagem: imagem.previa } : null);
     mudarEstado("pensando");
-    return perguntarAoCerebro(texto, imagem).then(function (r) {
+    var tempoReal = cfg.cerebro === "servidor" && senhaPainel() && !vozDaIA();
+    var resposta = tempoReal
+      ? conversarEmTempoReal(texto, imagem).catch(function (e) {
+          if (e.jaFalou) throw e;
+          historico.pop(); // tira a pergunta: o modo antigo coloca de novo
+          return perguntarAoCerebro(texto, imagem);
+        })
+      : perguntarAoCerebro(texto, imagem);
+    return resposta.then(function (r) {
       var link = N.linkDaAcao(r.acao);
-      adicionarMensagem("ia", r.fala, link ? { link: link } : null);
-      mudarEstado("falando");
-      return falar(r.fala).then(function () {
+      if (!r.falada) { adicionarMensagem("ia", r.fala, link ? { link: link } : null); mudarEstado("falando"); }
+      return (r.falada ? Promise.resolve() : falar(r.fala)).then(function () {
+        if (r.interrompida) return;
         var ac = r.acao;
         if (ac && NAT && /^(abrir_app|alarme|timer|lanterna|musica|volume|navegar|tocar|escrever|rolar|ler_tela)$/.test(ac.tipo)) {
           var mapa = { abrir_app: ["abrirApp", { nome: ac.nome }], alarme: ["alarme", { hora: Number(ac.hora) || 0, minuto: Number(ac.minuto) || 0, mensagem: ac.mensagem || "HERUPU" }],
