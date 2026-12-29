@@ -149,7 +149,7 @@
     }
   }
 
-  var api = { DetectorPalmas: DetectorPalmas, fraseBate: fraseBate, normalizar: normalizar,
+  var api = { DetectorPalmas: DetectorPalmas, fraseBate: fraseBate, normalizar: normalizar, semelhanca: semelhanca,
     lerResposta: lerResposta, linkDaAcao: linkDaAcao };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else raiz.HerupuNucleo = api;

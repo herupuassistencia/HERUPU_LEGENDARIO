@@ -197,3 +197,9 @@ sudo /opt/herupu-whisper/bin/pip install faster-whisper
 ```
 Na primeira edição o modelo `small` (~460 MB) é baixado sozinho. 1 minuto de vídeo leva alguns minutos (um vídeo por vez).
 Opcional no `.env`: `EDITOR_WHISPER_MODELO=base` (mais rápido, menos preciso), `EDITOR_SILENCIO_DB=-35`, `EDITOR_SILENCIO_SEG=0.5`.
+
+## Ouvido sempre ligado e camisas
+
+- `ouvido.js` + `ferramentas/ouvir.py`: transcrevem a fala dentro do servidor (cerca de 1,4 GB de memória). O áudio não é gravado. No navegador, `site/ouvido.js` manda só os trechos com fala. O botão **DESLIGAR ESCUTA** desliga o microfone.
+- `camisas.js`: agente Estampas, mockup frente e costas e arquivo da estampa em PNG transparente de 3500 px. Fontes em `marca/fontes` (licença OFL).
+- Atualizar, no Termius: `bash /opt/HERUPU-SERVIDOR/ferramentas/atualizar.sh`

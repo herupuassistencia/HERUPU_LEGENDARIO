@@ -58,9 +58,9 @@
     var ef = $("esferaFlutuante");
     if (ef) { ef.dataset.estado = novo; ef.setAttribute("aria-label", "HERUPU: " + (nomes[novo] || novo) + ". Toque para voltar ao assistente"); }
     document.title = (novo === "parado" ? "" : "● ") + cfg.nome;
-    $("reatorTexto").textContent = novo === "parado" ? "Toque para ligar" : novo === "vigia" ? "Aguardando o chamado" : nomes[novo];
+    $("reatorTexto").textContent = novo === "parado" ? "Toque para ligar" : novo === "vigia" ? "Diga “" + cfg.frase + "”" : nomes[novo];
     var aoVivo = window.HerupuAoVivo && window.HerupuAoVivo.ativo();
-    $("botaoFalar").textContent = aoVivo ? "ENCERRAR CONVERSA" : "FALAR AGORA";
+    $("botaoFalar").textContent = aoVivo ? "ENCERRAR CONVERSA" : novo === "falando" ? "INTERROMPER" : novo === "ouvindo" ? "PODE FALAR" : "FALAR AGORA";
     $("botaoFalar").dataset.ativo = aoVivo ? "sim" : "nao";
   }
   function aviso(texto) {
@@ -193,7 +193,75 @@
   }
   var AVISOS_MIC = { "not-allowed": "O microfone está bloqueado para este site. Toque no cadeado, ao lado do endereço, e libere o microfone.", "service-not-allowed": "Este navegador não liberou o reconhecimento de voz. Use o Google Chrome.",
     "audio-capture": "Não achei o microfone. Confira se ele está ligado e se outro programa não está usando.", aborted: "Outra aba ou programa está usando o reconhecimento de voz. Deixe só uma aba do HERUPU aberta.", network: "O reconhecimento de voz do navegador ficou sem internet." };
+  // ---- ouvido próprio (ouvido.js): sempre atento, sem botão. Diga "Herupu" e fale. O botão ESCUTA desliga.
+  var OUV = window.HerupuOuvido, esperandoFrase = null, relogioConversa = null, avisouOuvido = 0, depoisDeCalar = "";
+  function podeOuvir() { return !NAT && cfg.cerebro === "servidor" && !!senhaPainel() && !!OUV; }
+  function chamou(texto) { // devolve o que veio depois do nome, ou null se não chamou
+    var ps = String(texto).split(/\s+/), alvo = N.normalizar(cfg.frase).split(" "), nome = alvo[0] === "herupu", alvos = nome ? ["herupu", "erupu", "erupo", "irupu"] : [alvo.join(" ")];
+    for (var i = 0; i < Math.min(ps.length, 6); i++) for (var n = nome ? 1 : alvo.length; n <= Math.max(2, alvo.length); n++) {
+      var t = N.normalizar(ps.slice(i, i + n).join(" ")); if (nome) t = t.replace(/ /g, "");
+      if (/^(grupos?|europa|europeu)$/.test(t)) continue;
+      if (alvos.some(function (a) { return N.semelhanca(t, a) >= 0.8; })) return ps.slice(i + n).join(" ").replace(/^[\s,.!?]+/, "");
+    }
+    return null;
+  }
+  function ligarOuvido() {
+    if (OUV.ativo()) return Promise.resolve();
+    return OUV.ligar({
+      senha: senhaPainel,
+      nivel: function (v) { if (estado !== "falando") nivelAtual = nivelAtual * 0.6 + v * 0.9; },
+      falando: function () { return estado === "falando"; },
+      comecou: function (porCima) { clearTimeout(relogioConversa); if (porCima && audioFala) audioFala.pause(); }, // você falou por cima: ele se cala para ouvir
+      nada: function (porCima) { if (porCima) continuarFala(); else prazoConversa(); },
+      frase: fraseOuvida,
+      erro: function (e) {
+        if (e.status === 401) { OUV.desligar(); mudarEstado("parado"); pintarEscuta(); aviso("Entre de novo na tela Equipe com a senha."); return; }
+        if (!OUV.ativo()) { mudarEstado("parado"); pintarEscuta(); }
+        if (Date.now() - avisouOuvido > 20000) { avisouOuvido = Date.now(); aviso("Não consegui entender agora: " + e.message + "."); }
+      }
+    }).then(function () { aviso(""); pintarEscuta(); });
+  }
+  function continuarFala() { if (estado === "falando" && audioFala && audioFala.paused && !audioFala.ended) audioFala.play().catch(function () { /* ok */ }); }
+  function prazoConversa() { // 45 s sem você falar: volta a esperar o nome
+    clearTimeout(relogioConversa);
+    if (emConversa && estado === "ouvindo") relogioConversa = setTimeout(function () { if (estado === "ouvindo") { emConversa = false; mudarEstado("vigia"); } }, 45000);
+  }
+  function fraseOuvida(texto, porCima) {
+    if (esperandoFrase) { var ok = esperandoFrase; esperandoFrase = null; ok(texto); return; }
+    if (porCima && estado === "falando") {
+      tempoAteOuvir = 0;
+      if (ehEco(texto) || N.normalizar(texto).length < 3) { continuarFala(); return; }
+      depoisDeCalar = texto; calar(); return; // a resposta anterior fecha e esta entra
+    }
+    if (estado === "vigia" || estado === "parado") {
+      var resto = chamou(texto);
+      if (resto === null) return; // conversa da sala: ignora e não mostra
+      emConversa = true; aviso("");
+      if (N.normalizar(resto).split(" ").filter(Boolean).length < 2) { mudarEstado("falando"); falar(cfg.saudacao).then(conversar); return; }
+      responder(resto); return;
+    }
+    if (estado === "ouvindo" && emConversa) { tempoAteOuvir = 9999; if (ehEco(texto)) { prazoConversa(); return; } responder(texto); return; }
+    if (estado === "pensando" && emConversa) depoisDeCalar = texto; // completou a ideia enquanto ele pensava
+  }
+  function responder(texto) {
+    if (palavrasDeDescanso.test(texto) && texto.split(" ").length <= 5) {
+      adicionarMensagem("eu", texto); emConversa = false; mudarEstado("falando");
+      falar("Beleza. É só me chamar.").then(voltarAVigia); return;
+    }
+    processar(texto, null).then(function () { if (emConversa) conversar(); });
+  }
+  function pintarEscuta() {
+    var b = $("botaoEscuta"), l = podeOuvir() && OUV.ativo();
+    b.hidden = !podeOuvir(); b.textContent = l ? "DESLIGAR ESCUTA" : "LIGAR ESCUTA"; b.dataset.ativo = l ? "sim" : "nao";
+  }
+  function alternarEscuta(ligar) {
+    cfg.sempreOuvindo = ligar; salvar();
+    if (!ligar) { OUV.desligar(); clearTimeout(relogioConversa); emConversa = false; depoisDeCalar = ""; calar(); mudarEstado("parado"); pintarEscuta(); return Promise.resolve(); }
+    return ligarOuvido().then(function () { if (!emConversa) mudarEstado("vigia"); })
+      .catch(function (e) { mudarEstado("parado"); pintarEscuta(); aviso(AVISOS_MIC[e.name === "NotAllowedError" ? "not-allowed" : "audio-capture"]); });
+  }
   function ouvirUmaFrase(limiteMs) {
+    if (podeOuvir() && OUV.ativo()) return new Promise(function (ok) { esperandoFrase = ok; setTimeout(function () { if (esperandoFrase === ok) { esperandoFrase = null; ok(""); } }, (limiteMs || 12000) + 6000); });
     erroMicrofone = "";
     if (NAT && !Reconhecimento) {
       marcarMicrofone(true);
@@ -529,8 +597,8 @@
       "cria um RASCUNHO de post com legenda escrita pela IA (redes: instagram e/ou facebook; quando é opcional, no horário local). " +
       "O rascunho nunca é publicado sozinho: o Aécio confere, coloca a imagem e aprova no painel. Diga isso de forma curta na fala. " +
       "{\"tipo\":\"marketing\"} abre o painel de marketing (posts, agenda, comentários, relatório). " +
-      "EQUIPE (você é o chefe de uma equipe de agentes: pesquisador, secretário, energia solar, segurança, sistemas, marketing, plataforma, computador e programador): " +
-      "{\"tipo\":\"equipe\",\"pedido\":\"o pedido completo, com todos os detalhes\"} passa um trabalho para a equipe. Use quando pedir notícias, clima, pesquisa, trabalho longo, " +
+      "EQUIPE (você é o chefe de uma equipe de agentes: pesquisador, secretário, energia solar, segurança, sistemas, marketing, estampas de camisa, plataforma, computador e programador): " +
+      "{\"tipo\":\"equipe\",\"pedido\":\"o pedido completo, com todos os detalhes\"} passa um trabalho para a equipe. Use quando pedir camisa, estampa ou mockup, estratégia de venda, notícias, clima, pesquisa, trabalho longo, " +
       "algo no COMPUTADOR/PC (abrir programa, volume do PC, ver a tela do PC) ou criar programa, site ou sistema. Na fala, diga só que passou para a equipe; nunca diga que já terminou. " +
       "{\"tipo\":\"lembrar\",\"texto\":\"...\"} guarda um fato quando ele pedir para você lembrar de algo. " +
       "{\"tipo\":\"lembrete\",\"texto\":\"...\",\"quando\":\"AAAA-MM-DDTHH:MM\"} cria lembrete com dia e hora. " +
@@ -625,6 +693,15 @@
       acompanharEquipe(j.id, Date.now(), 0); // a conversa continua; o resultado chega quando ficar pronto
     }).catch(function (e) { adicionarMensagem("ia", "Não consegui passar para a equipe: " + e.message + "."); });
   }
+  function mostrarImagens(imgs) {
+    var li = document.createElement("li"); li.className = "ia galeria";
+    imgs.forEach(function (x) {
+      var a = document.createElement("a"), i = document.createElement("img"), s = document.createElement("span");
+      a.href = x.url; a.target = "_blank"; a.rel = "noopener"; i.src = x.url; i.alt = x.nome; s.textContent = x.nome;
+      a.appendChild(i); a.appendChild(s); li.appendChild(a);
+    });
+    $("conversa").appendChild(li); li.scrollIntoView({ block: "end" });
+  }
   function acompanharEquipe(id, inicio, falhas) {
     if (Date.now() - inicio > 20 * 60e3) { adicionarMensagem("ia", "A equipe está demorando. Veja o andamento na tela Agentes.", { link: "agentes.html" }); return; }
     setTimeout(function () {
@@ -632,7 +709,8 @@
         if (t.status !== "pronto" && t.status !== "erro") return acompanharEquipe(id, inicio, 0);
         var ok = t.status === "pronto";
         adicionarMensagem("ia", ok ? t.resposta : "A equipe não conseguiu: " + t.erro, { link: "agentes.html" });
-        if (ok) { historico.push({ papel: "model", texto: t.fala }); if (emConversa) falasPendentes.push(t.fala); }
+        if (ok && t.imagens && t.imagens.length) mostrarImagens(t.imagens);
+        if (ok) { historico.push({ papel: "model", texto: t.fala }); if (emConversa) { falasPendentes.push(t.fala); if (estado === "ouvindo" && OUV && OUV.ativo()) conversar(); } }
         // só fala se não for atropelar a conversa
         if (ok && (estado === "parado" || estado === "vigia")) { var antes = estado; pararVigiaDeVoz(); mudarEstado("falando"); falar(t.fala).then(function () { if (antes === "parado") mudarEstado("parado"); else voltarAVigia(); }); }
       }).catch(function (e) { if (falhas < 5) acompanharEquipe(id, inicio, falhas + 1); else adicionarMensagem("ia", "Perdi o contato com a equipe: " + e.message); });
@@ -858,12 +936,16 @@
   var falasPendentes = []; // resultados da equipe que chegaram no meio da conversa: fala na próxima pausa
   function conversar() {
     emConversa = true;
+    if (depoisDeCalar && podeOuvir() && OUV.ativo()) { var pendente = depoisDeCalar; depoisDeCalar = ""; responder(pendente); return; } // o que você disse vem primeiro
     if (falasPendentes.length) {
       var f = falasPendentes.shift(); mudarEstado("falando");
       falar("A equipe terminou. " + f).then(function () { if (emConversa) conversar(); });
       return;
     }
     mudarEstado("ouvindo");
+    if (podeOuvir() && OUV.ativo()) { // sempre atento: a próxima fala chega em fraseOuvida
+      prazoConversa(); return;
+    }
     ouvirUmaFrase(9000).then(function (texto) {
       if (!emConversa) return; // o usuário tocou para parar
       if (texto && ehEco(texto)) { setTimeout(conversar, 300); return; }
@@ -965,6 +1047,7 @@
 
   function voltarAVigia() {
     emConversa = false;
+    if (!NAT && OUV && OUV.ativo()) { if (depoisDeCalar) conversar(); else mudarEstado("vigia"); return; }
     if (!NAT) { mudarEstado("parado"); return; } // navegador: conversa encerrada, volta ao repouso (toque na esfera para falar de novo)
     if (estado === "parado") return;
     if (!fluxo && (NAT ? cfg.modo === "palmas" : cfg.modo !== "voz")) { mudarEstado("parado"); return; }
@@ -985,6 +1068,7 @@
       aviso("Abra o app por um endereço https para usar o microfone.");
       return;
     }
+    if (podeOuvir()) { alternarEscuta(true).then(function () { if (OUV.ativo()) conversar(); }); return; }
     if (!NAT) { acordar("toque"); return; } // navegador: toca na esfera e já começa a conversa (sem escuta contínua)
     // no APK, com o app na tela, quem ouve é o reconhecimento do Android ("Herupu");
     // as palmas pelo app só no modo "só palmas" (para os dois não disputarem o microfone).
@@ -1005,6 +1089,7 @@
   }
   function desligarVigia() {
     pararVigiaDeVoz();
+    if (OUV && OUV.ativo()) { alternarEscuta(false); return; }
     if (recComando) try { recComando.abort(); } catch (e) { /* ok */ }
     pararMicrofone();
     calar();
@@ -1017,6 +1102,7 @@
   // o navegador corta o microfone quando o app sai da tela
   var estavaEmVigia = false;
   document.addEventListener("visibilitychange", function () {
+    if (OUV && OUV.ativo()) return; // no computador continua ouvindo em outra aba (o Chrome mostra o ícone do microfone)
     if (document.hidden) { estavaEmVigia = estado !== "parado"; if (estavaEmVigia) desligarVigia(); }
     else if (estavaEmVigia) { estavaEmVigia = false; ligarVigia(); }
   });
@@ -1128,6 +1214,10 @@
   $("reator").addEventListener("click", function () {
     if (AV() && AV().ativo()) { AV().parar("toque"); return; }
     if (estado === "parado") { ligarVigia(); return; }
+    if (podeOuvir() && OUV.ativo()) {
+      if (estado === "vigia") conversar(); else if (estado === "falando") calar(); else { emConversa = false; mudarEstado("vigia"); }
+      return;
+    }
     if (estado === "vigia") { acordar("toque"); return; }
     if (estado === "falando" && emConversa) { calar(); return; } // toque na fala: ele para e já escuta você
     // em conversa: toque encerra
@@ -1141,6 +1231,10 @@
   $("botaoFalar").addEventListener("click", function () {
     if (AV() && AV().ativo()) { AV().parar("botão"); return; }
     if (aoVivoDisponivel()) { iniciarAoVivo(null).catch(function () { /* aviso já mostrado */ }); return; }
+    if (podeOuvir()) {
+      if (!OUV.ativo()) ligarVigia(); else if (estado === "falando") calar(); else if (estado === "vigia" || estado === "parado") conversar();
+      return;
+    }
     if (recComando) { try { recComando.stop(); } catch (e) { /* ok */ } return; } // já ouvindo: para a captura atual
     pararVigiaDeVoz();
     silenciosSeguidos = 0;
@@ -1159,6 +1253,7 @@
   });
 
   $("botaoFoto").addEventListener("click", abrirCamera);
+  $("botaoEscuta").addEventListener("click", function () { alternarEscuta(!OUV.ativo()); });
   $("camFechar").addEventListener("click", fecharCamera);
   $("camVirar").addEventListener("click", virarCamera);
   $("camFalar").addEventListener("click", function () { analisarCamera(true); });
@@ -1374,7 +1469,11 @@
   configLocal().then(function () {
     aplicarIdentidade();
     if (!cfg.chave && cfg.cerebro === "gemini") adicionarMensagem("ia", "Olá! Antes de começar, toque em Ajustes (embaixo, à direita) e cole a sua chave grátis do Google. Lá tem o link para pegar a chave.");
-    else adicionarMensagem("ia", "Tudo pronto. Toque na esfera e fale comigo. Para encerrar, é só dizer “pode encerrar”.");
+    else adicionarMensagem("ia", "Tudo pronto. Diga “" + cfg.frase + "” e fale comigo.");
+    // já abre escutando se o microfone está liberado e você não desligou a escuta
+    pintarEscuta();
+    if (!podeOuvir() || cfg.sempreOuvindo === false || !navigator.permissions) return;
+    navigator.permissions.query({ name: "microphone" }).then(function (p) { if (p.state === "granted" && estado === "parado") alternarEscuta(true); }, function () { /* espera o toque */ });
   });
   desenhar();
   atualizarInfo(); setInterval(atualizarInfo, 10000);

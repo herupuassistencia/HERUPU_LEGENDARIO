@@ -288,3 +288,9 @@ input[type="range"] { width: 100%; accent-color: var(--azul-vivo); }
   .hud-lado { grid-column: 3; grid-row: 1; min-height: 0; overflow-y: auto; }
   .reator { max-width: min(620px, 66vh); }
 }
+
+.galeria { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.registro li.galeria::before { content: none; }
+.galeria a { margin: 0 !important; font-size: 12px; text-decoration: none; color: var(--suave); text-align: center; }
+.galeria a:first-child { grid-column: 1 / -1; }
+.galeria img { display: block; width: 100%; max-width: none !important; max-height: 260px; object-fit: contain; margin: 0 0 4px !important; border-radius: 10px; background: repeating-conic-gradient(#8a93a0 0 25%, #a5adb8 0 50%) 0 0 / 18px 18px; }

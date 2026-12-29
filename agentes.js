@@ -13,6 +13,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const { PRODUTOS } = require("./estrategia");
+const camisas = require("./camisas");
 
 const FUSO = "America/Belem"; // Macapá (UTC-3, sem horário de verão)
 
@@ -35,6 +36,9 @@ const AGENTES = {
   marketing: { nome: "Marketing", funcao: "ideias, legendas, roteiros e rascunhos de post para Instagram e Facebook",
     guia: "Gancho forte, português simples, no máximo 5 hashtags. Nunca invente números, preços ou depoimentos. Só use rascunho_post se o pedido for criar um post; ele nunca é publicado sozinho.",
     ferramentas: ["conhecimento", "noticias", "rascunho_post"] },
+  estampas: { nome: "Estampas", funcao: "cria camisas: arte cristã ou de qualquer tema, com mockup frente e costas e arquivo da estampa; também aplica a arte que o Aécio mandou por foto",
+    guia: "Decida você cor, frase, símbolo e fonte combinando com o tema, sem ficar perguntando, e chame criar_camisa UMA vez (de novo só se der erro ou se pediram várias opções). Frases curtas e fortes. Só cite versículo que conheça com certeza, com livro, capítulo e número certos. Não use marcas, personagens nem letra de música. No resultado, descreva em palavras simples como ficou cada lado e, se houver versículo, peça para conferir antes de estampar.",
+    ferramentas: ["criar_camisa"] },
   plataforma: { nome: "Plataforma HERUPU", funcao: "apps HERUPU Cliente e HERUPU Técnico: cadastro, chamados e atendimento de técnicos e clientes",
     guia: "O cadastro do técnico é grátis e o valor do serviço é combinado direto com o cliente. O que não estiver no conhecimento, diga que vai confirmar.",
     ferramentas: ["conhecimento"] },
@@ -55,6 +59,7 @@ const FERRAMENTAS = {
   criar_lembrete: '{"nome":"criar_lembrete","args":{"texto":"...","quando":"AAAA-MM-DDTHH:MM"}} cria lembrete no horário de Macapá',
   ver_lembretes: '{"nome":"ver_lembretes","args":{}} lista os lembretes futuros',
   rascunho_post: '{"nome":"rascunho_post","args":{"tema":"...","redes":["instagram"]}} cria um RASCUNHO no painel de marketing',
+  criar_camisa: `{"nome":"criar_camisa","args":{"cor":"${camisas.CORES.join("|")}","cor_principal":"#ffffff","cor_destaque":"#e9b949","frente":{"simbolo":"${camisas.SIMBOLOS.join("|")} ou vazio","titulo":"até 25 letras","destaque":"complemento manuscrito, opcional","apoio":"frase menor, opcional","referencia":"João 3:16, opcional","fonte":"${camisas.FONTES.join("|")}","tamanho":"peito|grande"},"costas":{igual à frente}}} desenha o mockup; lado sem estampa fica {}. Para usar a imagem que ele mandou: {"usar_foto":true} no lado`,
   pc: '{"nome":"pc","args":{"acao":"abrir_programa","nome":"Calculadora"}} ações: abrir_programa (nome), abrir_site (url), volume (valor: aumentar, diminuir, mudo), midia (valor: tocar, pausar, proxima, anterior), estado, bloquear, avisar (texto)',
   ver_tela: '{"nome":"ver_tela","args":{"pergunta":"..."}} olha a tela do PC (ele autoriza na hora) e responde',
   listar_arquivos: '{"nome":"listar_arquivos","args":{"projeto":"nome-do-projeto"}} (sem projeto: lista os projetos)',
@@ -84,7 +89,7 @@ function lerQuando(q) {
 const desfazer = (t) => String(t || "").replace(/<!\[CDATA\[|\]\]>/g, "").replace(/<[^>]+>/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
   .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 
-module.exports = function criarAgentes({ chamarCerebro, cerebros, enviarJson, lerCorpo, autorizado, criarRascunho, pc, DIR_DADOS, buscar = fetch }) {
+module.exports = function criarAgentes({ chamarCerebro, cerebros, enviarJson, lerCorpo, autorizado, criarRascunho, salvarMidia, pc, DIR_DADOS, buscar = fetch }) {
   const ARQ = path.join(DIR_DADOS, "agentes.json");
   fs.mkdirSync(DIR_DADOS, { recursive: true });
   let salvo = {};
@@ -167,6 +172,15 @@ module.exports = function criarAgentes({ chamarCerebro, cerebros, enviarJson, le
     },
   };
 
+  let ultimaFoto = null; // última imagem mandada na conversa (15 min, só na memória)
+  const guardarImagem = (img) => { ultimaFoto = Object.assign({ em: Date.now() }, img); };
+  executar.criar_camisa = async (a, _agente, passo) => {
+    const c = camisas.criar(a, ultimaFoto && Date.now() - ultimaFoto.em < 15 * 60e3 ? ultimaFoto : null);
+    const guardar = (nome, png) => passo.imagens.push({ nome, url: salvarMidia(png.toString("base64"), "image/png").url });
+    passo.imagens = passo.imagens || [];
+    guardar("Mockup", c.mockup); c.artes.forEach((x) => guardar("Estampa " + x.nome, x.png));
+    return "Camisa criada. O mockup e " + c.artes.length + " arquivo(s) da estampa já aparecem na tela do Aécio.";
+  };
   async function noPc(tipo, args) {
     const r = await pc.comando(tipo, args);
     if (!r.ok) throw new Error(r.texto || "o computador recusou");
@@ -242,7 +256,7 @@ module.exports = function criarAgentes({ chamarCerebro, cerebros, enviarJson, le
         else if (feitas.has(marca)) saida = "Você já usou isso com os mesmos dados. Use o resultado acima.";
         else {
           feitas.add(marca);
-          try { saida = await executar[f.nome](args, passo.agente); passo.usou.push(f.nome); } catch (e) { saida = "Falhou: " + e.message; passo.usou.push(f.nome + " (falhou)"); }
+          try { saida = await executar[f.nome](args, passo.agente, passo); passo.usou.push(f.nome); } catch (e) { saida = "Falhou: " + e.message; passo.usou.push(f.nome + " (falhou)"); }
           salvar();
         }
         obs += `\n[${f.nome} ${JSON.stringify(args).slice(0, 200)}] ${texto(saida, 12000)}\n`;
@@ -275,6 +289,7 @@ module.exports = function criarAgentes({ chamarCerebro, cerebros, enviarJson, le
         t.resposta = texto(j.resposta, 12000); t.fala = texto(j.fala, 1400);
       } catch { /* o trabalho está pronto: entrega sem a junção */ }
       if (!t.resposta) t.resposta = prontos.map((p) => p.nome + ":\n" + p.resultado).join("\n\n");
+      t.imagens = prontos.flatMap((p) => p.imagens || []);
       if (!t.fala) t.fala = "Terminei. O resultado completo está na tela.";
       t.status = "pronto";
     } catch (e) { t.status = "erro"; t.erro = e.message; }
@@ -363,5 +378,5 @@ module.exports = function criarAgentes({ chamarCerebro, cerebros, enviarJson, le
     return [memoriaTexto(), procurar(texto(mensagem, 1000), null, 3).join("\n\n").slice(0, 4000),
       t ? `ÚLTIMO TRABALHO DA EQUIPE\nPedido: ${t.pedido.slice(0, 500)}\nResultado: ${t.resposta.slice(0, 5000)}` : ""].filter(Boolean).join("\n\n");
   }
-  return { rotear, pedir, contexto, _db: db, _lerQuando: lerQuando, _executar: executar };
+  return { rotear, pedir, contexto, guardarImagem, _db: db, _lerQuando: lerQuando, _executar: executar };
 };

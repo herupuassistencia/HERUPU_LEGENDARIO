@@ -40,7 +40,7 @@ function criarSeparador(aoFalar) {
   };
 }
 
-module.exports = function criarConversa({ cerebros, contexto, autorizado, enviarJson, lerCorpo }) {
+module.exports = function criarConversa({ cerebros, contexto, autorizado, enviarJson, lerCorpo, aoReceberImagem = () => {} }) {
   async function tratar(req, res) {
     const auth = autorizado(req);
     if (!auth.ok) return enviarJson(res, auth.status, { erro: auth.erro });
@@ -51,7 +51,7 @@ module.exports = function criarConversa({ cerebros, contexto, autorizado, enviar
       .filter((m) => m && (m.papel === "user" || m.papel === "model") && typeof m.texto === "string" && m.texto)
       .map((m) => ({ role: m.papel, parts: [{ text: m.texto.slice(0, 6000) }] }));
     const atual = { role: "user", parts: [{ text: mensagem }] };
-    if (c.imagem && /^image\/(jpeg|png|webp)$/.test(c.imagem.tipo || "") && typeof c.imagem.base64 === "string") atual.parts.push({ inline_data: { mime_type: c.imagem.tipo, data: c.imagem.base64 } });
+    if (c.imagem && /^image\/(jpeg|png|webp)$/.test(c.imagem.tipo || "") && typeof c.imagem.base64 === "string") { atual.parts.push({ inline_data: { mime_type: c.imagem.tipo, data: c.imagem.base64 } }); aoReceberImagem({ tipo: c.imagem.tipo, base64: c.imagem.base64 }); }
     contents.push(atual);
     const sabe = contexto(mensagem);
     const ctl = new AbortController();
