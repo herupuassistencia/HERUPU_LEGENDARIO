@@ -114,6 +114,10 @@ segurança, sistemas, marketing, plataforma, computador e programador, e junta t
 - **Saber:** o que você ensina (preços, serviços, regras) e a memória sobre você. **Agenda:** lembretes.
 - Nenhum agente publica, envia ou compra: no Marketing eles só criam rascunho.
 
+## Visual
+Núcleo azul com a juba de circuitos verde neon do Leão (`site/juba.js`), que reage à voz; cores em `site/estilo.css` (variáveis no topo).
+No computador a tela abre em três colunas. O painel da direita mostra só dados reais: cérebro que respondeu, tempo até falar, PC, equipe e lembrete.
+
 ## Cérebros (Agentes → Cérebro)
 - **Conversa em tempo real** (`conversa.js`): ele fala cada frase enquanto ainda pensa no resto. Precisa entrar uma vez na tela Agentes em cada aparelho.
 - **NVIDIA** ou **Gemini** primeiro; se um demorar ou falhar, o outro responde, e depois as IAs grátis de sempre. **Comparar** mede os dois.

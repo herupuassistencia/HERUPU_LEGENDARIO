@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>HERUPU</title>
-<meta name="theme-color" content="#050507">
+<meta name="theme-color" content="#030a14">
 <meta name="description" content="HERUPU: assistente pessoal de voz com Bíblia, devocional e planos de leitura.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icone.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icone-192.png">
 <link rel="stylesheet" href="estilo.css">
 </head>
-<body>
+<body data-vista="assistente">
 <div class="tela">
 
   <header class="topo">
@@ -23,23 +23,23 @@
   </header>
 
   <!-- ============================================================ ASSISTENTE -->
-  <main class="vista" id="vista-assistente">
-    <section class="painel painel-principal">
+  <main class="vista hud" id="vista-assistente">
+    <section class="hud-nucleo">
       <button class="reator" id="reator" type="button" aria-describedby="dica">
-        <canvas id="anel" width="640" height="640" aria-hidden="true"></canvas>
+        <canvas id="anel" width="760" height="760" aria-hidden="true"></canvas>
         <span class="reator-rotulo" id="reatorTexto">Toque para ligar</span>
       </button>
-      <p class="dica" id="dica">Toque na esfera para falar. Para encerrar, diga “<strong>pode encerrar</strong>” ou toque na esfera.</p>
+      <div class="hud-botoes">
+        <button class="hud-botao principal" id="botaoFalar" type="button">FALAR AGORA</button>
+        <button class="hud-botao" id="botaoFoto" type="button">CÂMERA</button>
+        <a class="hud-botao" href="agentes.html">EQUIPE</a>
+      </div>
+      <p class="dica" id="dica">Toque no núcleo para falar. Para encerrar, diga “<strong>pode encerrar</strong>”.</p>
       <p class="aviso" id="aviso" hidden></p>
     </section>
 
-    <div class="botoes">
-      <button class="botao principal" id="botaoFalar" type="button">FALAR AGORA</button>
-      <button class="botao" id="botaoFoto" type="button">ENVIAR FOTO</button>
-    </div>
-
-    <section class="painel painel-registro" aria-label="Registro de atividades">
-      <h2 class="titulo-secao">REGISTRO DE ATIVIDADES</h2>
+    <section class="painel hud-conversa" aria-label="Conversa">
+      <h2 class="titulo-secao">CONVERSA</h2>
       <ol id="conversa" class="registro" aria-live="polite"></ol>
       <form class="linha-texto" id="formTexto" autocomplete="off">
         <label class="sr" for="texto">Mensagem</label>
@@ -47,6 +47,20 @@
         <button class="botao principal" type="submit">ENVIAR</button>
       </form>
     </section>
+
+    <aside class="hud-lado" aria-label="Situação do HERUPU">
+      <section class="painel">
+        <div class="hud-relogio"><span id="infoHora"></span><span id="infoData"></span></div>
+        <dl class="hud-info">
+          <div><dt>Cérebro</dt><dd id="infoCerebro">Aguardando</dd></div>
+          <div><dt>Começou a falar em</dt><dd id="infoTempo">–</dd></div>
+          <div><dt>Computador</dt><dd id="infoPc">–</dd></div>
+          <div><dt>Equipe</dt><dd id="infoEquipe">–</dd></div>
+          <div><dt>Próximo lembrete</dt><dd id="infoLembrete">–</dd></div>
+        </dl>
+      </section>
+      <section class="painel hud-agora"><h2 class="titulo-secao">TRABALHOS DA EQUIPE</h2><ul id="agora"></ul></section>
+    </aside>
   </main>
 
   <!-- ============================================================ BÍBLIA -->
@@ -180,7 +194,7 @@
 
       <section class="painel" id="blocoAndroid" hidden>
         <h2 class="titulo-secao">NO CELULAR</h2>
-        <label class="linha-check"><input type="checkbox" id="cfgEsferaFora"> Esfera azul por cima dos outros apps</label>
+        <label class="linha-check"><input type="checkbox" id="cfgEsferaFora"> Esfera por cima dos outros apps</label>
         <p class="nota">Mostra que o HERUPU está ativo mesmo fora do app. Toque nela para conversar.</p>
         <label class="linha-check"><input type="checkbox" id="cfgPalmasFundo"> Ouvir 2 palmas com o app minimizado</label>
         <p class="nota">Bateu 2 palmas, o HERUPU abre e responde. Gasta um pouco mais de bateria.</p>
@@ -265,6 +279,7 @@
 </div>
 
 <script src="nucleo.js"></script>
+<script src="juba.js"></script>
 <script src="app.js"></script>
 <script src="aovivo.js"></script>
 <script src="biblia.js"></script>

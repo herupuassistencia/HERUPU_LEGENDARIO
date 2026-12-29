@@ -1,18 +1,19 @@
-/* HERUPU — mesmo padrão visual do núcleo do PC:
-   fundo preto, painéis escuros com borda azul, botão principal azul,
-   esfera azul com anéis tracejados e registro em fonte de terminal. */
+/* HERUPU — cores do Leão: azul da camisa, verde neon da juba e fundo azul-noite.
+   Azul = estrutura e ações. Verde = vivo (ouvindo, ligado, pronto). */
 :root {
-  --fundo: #050507;
-  --painel: rgba(9, 9, 12, .95);
-  --painel-2: rgba(18, 18, 22, .92);
-  --borda: rgba(52, 134, 255, .28);
+  --fundo: #030a14;
+  --painel: rgba(5, 16, 32, .86);
+  --painel-2: rgba(9, 28, 54, .9);
+  --borda: rgba(52, 134, 255, .32);
   --borda-forte: rgba(86, 153, 255, .7);
-  --texto: #f2f2f4;
-  --suave: #8c8c94;
-  --registro: #d7d7dc;
-  --azul: #2659b9;
+  --texto: #eef6ff;
+  --suave: #8fa6bf;
+  --registro: #d5e4f2;
+  --azul: #1d5fe0;
   --azul-vivo: #5a97ff;
-  --azul-hover: #326ddd;
+  --azul-hover: #2f73f5;
+  --verde: #39ff88;
+  --verde-borda: rgba(57, 255, 136, .5);
   --fonte: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
   --mono: Consolas, ui-monospace, "SFMono-Regular", Menlo, monospace;
   --leitura: Georgia, "Times New Roman", serif;
@@ -23,7 +24,7 @@
 html, body { height: 100%; }
 body {
   margin: 0;
-  background: radial-gradient(90% 55% at 50% 28%, #070d1a 0%, var(--fundo) 62%);
+  background: radial-gradient(90% 55% at 50% 28%, #08213f 0%, var(--fundo) 62%);
   background-color: var(--fundo);
   color: var(--texto);
   font: 15px/1.5 var(--fonte);
@@ -54,7 +55,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   padding: 7px 10px; border: 1px solid var(--borda); border-radius: 999px; background: var(--painel);
   white-space: nowrap;
 }
-.estado:not([data-estado="parado"]) { color: var(--azul-vivo); border-color: var(--borda-forte); }
+.estado[data-estado]:not([data-estado="parado"]) { color: var(--verde); border-color: var(--verde-borda); }
 
 /* ------------------------------------------------ painéis e botões (iguais ao PC) */
 .vista { display: flex; flex-direction: column; gap: 12px; }
@@ -93,7 +94,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   position: absolute; left: 0; right: 0; bottom: 1.5%;
   font: 12px/1 var(--mono); letter-spacing: 1.5px; color: var(--suave); text-transform: uppercase;
 }
-.reator:not([data-estado="parado"]) .reator-rotulo { color: var(--azul-vivo); }
+.reator:not([data-estado="parado"]) .reator-rotulo { color: var(--verde); }
 .dica { margin: 4px 12px 0; font-size: 13px; color: var(--suave); }
 .dica strong { color: #ffffff; }
 .aviso { margin: 10px 8px 0; padding: 10px 12px; border-radius: 12px; font-size: 13px; color: #dbe8ff; background: rgba(22, 57, 120, .35); border: 1px solid var(--borda-forte); }
@@ -105,8 +106,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
   font: 13px/1.5 var(--mono); color: var(--registro);
 }
 .registro li { margin: 0 0 8px; white-space: pre-wrap; word-break: break-word; }
-.registro li::before { content: "> "; color: var(--azul-vivo); }
-.registro .quem { color: #ffffff; font-weight: 700; margin-right: 6px; }
+.registro li::before { content: "> "; color: var(--verde); }
+.registro .quem { color: var(--verde); font-weight: 700; margin-right: 6px; }
 .registro .quem::after { content: ":"; }
 .registro li.eu .quem { color: #98bfff; }
 .registro img { display: block; max-width: 160px; margin-top: 6px; border-radius: 8px; border: 1px solid var(--borda); }
@@ -128,7 +129,7 @@ select option, select optgroup { background: #111111; }
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 5;
   display: grid; grid-template-columns: repeat(5, 1fr);
   padding: 6px max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
-  background: rgba(7, 7, 9, .97); border-top: 1px solid var(--borda);
+  background: rgba(3, 12, 25, .97); border-top: 1px solid var(--borda);
 }
 .navegacao button, .navegacao a {
   text-decoration: none;
@@ -136,7 +137,7 @@ select option, select optgroup { background: #111111; }
   background: none; border: 0; color: var(--suave); font-size: 11px; letter-spacing: 1px; cursor: pointer;
 }
 .navegacao svg { width: 24px; height: 24px; }
-.navegacao button[aria-current="page"] { color: var(--azul-vivo); }
+.navegacao button[aria-current="page"] { color: var(--verde); }
 
 /* ------------------------------------------------ ajustes */
 .ajustes { display: flex; flex-direction: column; gap: 12px; }
@@ -213,7 +214,7 @@ input[type="range"] { width: 100%; accent-color: var(--azul-vivo); }
   position: relative; transition: background .3s;
 }
 .esfera-flutuante:not([data-estado="parado"]) .esfera-bola {
-  background: radial-gradient(circle at 36% 32%, #6ca4ff, #1f5bc0 45%, #091630 100%);
+  background: radial-gradient(circle at 36% 32%, #7dffb4, #1f6be0 48%, #061a38 100%);
   border-color: rgba(90, 151, 255, .7);
   animation: respira 2.6s ease-in-out infinite;
 }
@@ -223,7 +224,7 @@ input[type="range"] { width: 100%; accent-color: var(--azul-vivo); }
 .esfera-flutuante[data-estado="falando"] .esfera-bola::after,
 .esfera-flutuante[data-estado="acordando"] .esfera-bola::after {
   content: ""; position: absolute; left: -12px; right: -12px; top: 6px; bottom: 6px;
-  border: 1.6px dashed rgba(80, 148, 255, .85); border-radius: 50%;
+  border: 1.6px dashed rgba(57, 255, 136, .85); border-radius: 50%;
   animation: gira 2.4s linear infinite;
 }
 @keyframes respira {
@@ -251,3 +252,39 @@ input[type="range"] { width: 100%; accent-color: var(--azul-vivo); }
 .camera-acoes .botao{flex:1}
 .botao.primario{background:#3a88ff;color:#fff;border-color:#3a88ff}
 .cam-link{align-self:center;background:none;border:none;color:rgba(255,255,255,.85);text-decoration:underline;font-size:14px;cursor:pointer;padding:6px}
+
+/* ------------------------------------------------ tela viva do assistente */
+.hud-nucleo { text-align: center; }
+.reator { max-width: min(460px, 52vh); touch-action: manipulation; border-radius: 50%; }
+.reator-rotulo { bottom: 2%; }
+.hud-botoes { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 10px; }
+.hud-botao {
+  min-height: 46px; padding: 0 16px; display: inline-flex; align-items: center; border-radius: 999px; cursor: pointer; text-decoration: none;
+  background: rgba(6, 26, 52, .8); border: 1px solid var(--borda-forte); color: #ffffff; font-size: 12px; font-weight: 700; letter-spacing: 1px;
+}
+.hud-botao:hover { border-color: var(--verde); }
+.hud-botao.principal { background: var(--verde); border-color: var(--verde); color: #02180c; }
+.hud-botao.principal:hover { background: #7dffb4; }
+.hud-botao[data-ativo="sim"] { background: transparent; color: var(--verde); }
+.hud-lado { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.hud-relogio { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; color: var(--suave); font-size: 13px; }
+.hud-relogio #infoHora { font: 700 26px/1 var(--mono); color: #ffffff; }
+.hud-info { margin: 0; }
+.hud-info div { display: flex; justify-content: space-between; gap: 14px; padding: 7px 0; border-top: 1px solid rgba(52, 134, 255, .16); font-size: 13px; }
+.hud-info dt { color: var(--suave); flex: none; }
+.hud-info dd { margin: 0; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.hud-info dd[data-ligado="sim"] { color: var(--verde); }
+.hud-agora ul { list-style: none; margin: 0; padding: 0; }
+.hud-agora li { padding: 8px 0 8px 10px; border-left: 2px solid var(--borda-forte); margin-bottom: 8px; font-size: 13px; color: var(--suave); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.hud-agora li strong { display: block; color: var(--texto); font-size: 12px; }
+.hud-agora li[data-s="trabalhando"], .hud-agora li[data-s="pronto"] { border-color: var(--verde); }
+.hud-agora li[data-s="erro"] { border-color: #ff7b7b; }
+@media (min-width: 1000px) {
+  body[data-vista="assistente"] .tela { max-width: 1500px; height: 100vh; padding-top: 14px; }
+  body[data-vista="assistente"] .hud { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(280px, 1fr) minmax(380px, 1.5fr) minmax(260px, .9fr); gap: 16px; align-items: stretch; }
+  .hud-nucleo { grid-column: 2; grid-row: 1; align-self: center; }
+  .hud-conversa { grid-column: 1; grid-row: 1; display: flex; flex-direction: column; min-height: 0; }
+  .hud-conversa .registro { flex: 1; max-height: none; min-height: 0; }
+  .hud-lado { grid-column: 3; grid-row: 1; min-height: 0; overflow-y: auto; }
+  .reator { max-width: min(620px, 66vh); }
+}

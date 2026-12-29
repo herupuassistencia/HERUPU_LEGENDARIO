@@ -548,18 +548,20 @@
   function conversarEmTempoReal(texto, imagem) {
     historico.push({ papel: "user", texto: texto });
     if (historico.length > 20) historico = historico.slice(-20);
-    var fila = filaDeFala(), dito = "", acao = null, erro = "", no = null, ctl = new AbortController();
+    var inicio = Date.now(), primeira = 0, fila = filaDeFala(), dito = "", acao = null, erro = "", no = null, ctl = new AbortController();
     var cabecalho = { "Content-Type": "application/json", "x-herupu-senha": senhaPainel() };
     function tratar(l) {
       if (!l.trim()) return;
       var j; try { j = JSON.parse(l); } catch (e) { return; }
       if (j.fala) {
+        if (!primeira) primeira = Date.now() - inicio;
         dito += (dito ? " " : "") + j.fala;
         if (!no) no = adicionarMensagem("ia", dito); else no.textContent = dito;
         fila.frase(j.fala);
       }
       if (j.acao) acao = N.lerResposta(JSON.stringify({ fala: "ok", acao: j.acao })).acao;
       if (j.erro) erro = j.erro;
+      if (j.fim && j.cerebro) mostrarCerebro(j.cerebro, primeira);
     }
     return fetch("/api/conversa", { method: "POST", headers: cabecalho, signal: ctl.signal, body: JSON.stringify({
       mensagem: texto, historico: historico.slice(0, -1), instrucoes: instrucoes(true), imagem: imagem ? { tipo: imagem.tipo, base64: imagem.base64 } : null }) })
@@ -1048,77 +1050,51 @@
     });
   }
 
-  // ------------------------------------------------------------------ desenho da esfera (igual ao núcleo do PC)
-  var anel = $("anel"), g = anel.getContext("2d"), tempo = 0, nivelSuave = 0;
-  var reduzir = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  function azul(a) { return "rgba(58,136,255," + a + ")"; }
-  function desenhar() {
-    var w = anel.width, h = anel.height, cx = w / 2, cy = h * 0.47, raio = Math.min(w, h) * 0.25;
-    var ativo = estado !== "parado";
-    nivelSuave = nivelSuave * 0.85 + Math.min(1, nivelAtual * 7) * 0.15;
-    if (estado === "falando" || estado === "acordando") nivelSuave = Math.max(nivelSuave, 0.35 + 0.25 * Math.sin(tempo * 9));
-    if (!reduzir) tempo += 1 / 60;
-    g.clearRect(0, 0, w, h);
-
-    // brilho externo e reflexo no chão
-    var brilho = g.createRadialGradient(cx, cy, 0, cx, cy, raio * (1.55 + nivelSuave * 0.3));
-    brilho.addColorStop(0, "rgba(38,115,255," + (ativo ? 0.30 : 0.14) + ")");
-    brilho.addColorStop(0.62, "rgba(24,72,160," + (ativo ? 0.10 : 0.05) + ")");
-    brilho.addColorStop(1, "rgba(0,0,0,0)");
-    g.fillStyle = brilho; g.beginPath(); g.arc(cx, cy, raio * 1.9, 0, Math.PI * 2); g.fill();
-    g.save(); g.translate(cx, cy + raio * 1.3); g.scale(1, 0.18);
-    var sombra = g.createRadialGradient(0, 0, 0, 0, 0, raio);
-    sombra.addColorStop(0, "rgba(30,115,255,0.30)"); sombra.addColorStop(1, "rgba(0,0,0,0)");
-    g.fillStyle = sombra; g.beginPath(); g.arc(0, 0, raio, 0, Math.PI * 2); g.fill(); g.restore();
-
-    // esfera
-    var esfera = g.createRadialGradient(cx - raio * 0.35, cy - raio * 0.4, raio * 0.05, cx, cy, raio);
-    esfera.addColorStop(0, ativo ? "#6ca4ff" : "#20407a");
-    esfera.addColorStop(0.35, ativo ? "#1f5bc0" : "#12254a");
-    esfera.addColorStop(0.75, "#091630");
-    esfera.addColorStop(1, "#070305");
-    g.fillStyle = esfera; g.beginPath(); g.arc(cx, cy, raio * (1 + nivelSuave * 0.04), 0, Math.PI * 2); g.fill();
-    // linhas de latitude
-    g.lineWidth = 1;
-    for (var k = -3; k <= 3; k++) {
-      var yy = cy + k * raio * 0.26, rr = Math.sqrt(Math.max(0, raio * raio - Math.pow(k * raio * 0.26, 2)));
-      g.strokeStyle = azul(ativo ? 0.16 : 0.07);
-      g.beginPath(); g.ellipse(cx, yy, rr, rr * 0.18, 0, 0, Math.PI * 2); g.stroke();
+  // ------------------------------------------------------------------ núcleo vivo (juba.js) e painel de informações
+  var anel = $("anel"), g = anel.getContext("2d"), tempo = 0, nivelSuave = 0, quadroAntes = 0;
+  var reduzir = window.matchMedia("(prefers-reduced-motion: reduce)");
+  window.HerupuJuba.seguir($("reator"));
+  function desenhar(agora) {
+    var dt = Math.min(0.05, ((agora || 0) - quadroAntes) / 1000 || 0.016); quadroAntes = agora || 0;
+    if (!$("vista-assistente").hidden) {
+      nivelSuave = nivelSuave * 0.85 + Math.min(1, nivelAtual * 7) * 0.15;
+      if (estado === "falando" || estado === "acordando") nivelSuave = Math.max(nivelSuave, 0.32 + 0.22 * Math.sin(tempo * 9) + 0.12 * Math.sin(tempo * 23));
+      if (!reduzir.matches) tempo += dt;
+      window.HerupuJuba.desenhar(g, anel.width, anel.height, estado, reduzir.matches ? 0 : nivelSuave, tempo, dt);
     }
-    // brilho de vidro
-    var vidro = g.createRadialGradient(cx - raio * 0.4, cy - raio * 0.5, 0, cx - raio * 0.4, cy - raio * 0.5, raio * 0.7);
-    vidro.addColorStop(0, "rgba(255,255,255,0.22)"); vidro.addColorStop(1, "rgba(255,255,255,0)");
-    g.fillStyle = vidro; g.beginPath(); g.arc(cx, cy, raio, 0, Math.PI * 2); g.fill();
-
-    // anéis tracejados girando (como no PC)
-    var energia = 1 + nivelSuave * 0.65;
-    [[1.12, 0.48, 16, 0.49], [1.32, 0.66, -10, 0.33]].forEach(function (d) {
-      var lw = raio * 2 * d[0], lh = lw * d[1];
-      g.setLineDash([9, 7]);
-      g.lineDashOffset = -tempo * d[2] * energia * 3;
-      g.lineWidth = 1.6 + nivelSuave * 2.2;
-      g.strokeStyle = azul(Math.min(0.86, (ativo ? d[3] : d[3] * 0.45) + nivelSuave * 0.3));
-      g.beginPath(); g.ellipse(cx, cy, lw / 2, lh / 2, 0, 0, Math.PI * 2); g.stroke();
-    });
-    g.setLineDash([]);
-
-    // indicador de áudio (barras)
-    var barras = 28, base = cy + raio * 1.58, larg = raio * 2.0;
-    for (var i = 0; i < barras; i++) {
-      var onda = Math.abs(Math.sin(tempo * 6 + i * 0.7)) * nivelSuave + 0.06;
-      var alt = raio * 0.22 * onda;
-      g.fillStyle = azul(ativo ? 0.75 : 0.25);
-      g.fillRect(cx - larg / 2 + i * (larg / barras), base - alt, larg / barras * 0.55, alt * 2);
-    }
-
-    // título, como no PC
-    g.textAlign = "center";
-    g.fillStyle = "rgba(245,238,240,0.92)";
-    g.font = "600 " + Math.round(w * 0.042) + "px 'Segoe UI', system-ui, sans-serif";
-    if ("letterSpacing" in g) g.letterSpacing = Math.round(w * 0.01) + "px";
-    g.fillText(String(cfg.nome || "HERUPU").toUpperCase(), cx, h * 0.085);
-    if ("letterSpacing" in g) g.letterSpacing = "0px";
     requestAnimationFrame(desenhar);
+  }
+  // só mostra o que é real: sem a senha do painel, diz como ligar
+  var NOMES_CEREBRO = { nvidia: "NVIDIA", gemini: "Gemini", reserva: "Reserva grátis", claude: "Claude" };
+  function info(id, texto, ligado) { var e = $(id); if (e) { e.textContent = texto; e.dataset.ligado = ligado ? "sim" : "nao"; } }
+  function mostrarCerebro(nome, ms) {
+    info("infoCerebro", NOMES_CEREBRO[nome] || nome || "–", true);
+    if (ms) info("infoTempo", (ms / 1000).toFixed(1).replace(".", ",") + " s", ms < 3000);
+  }
+  function relogio() {
+    var d = new Date();
+    $("infoHora").textContent = d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+    $("infoData").textContent = d.toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "short" }).replace(/\./g, "");
+  }
+  function atualizarInfo() {
+    relogio();
+    if (document.hidden || $("vista-assistente").hidden) return;
+    if (!senhaPainel()) { info("infoPc", "Entre em Agentes"); info("infoEquipe", "Entre em Agentes"); info("infoLembrete", "Entre em Agentes"); return; }
+    apiAgentes("estado").then(function (d) {
+      var pc = d.pcs.filter(function (x) { return x.ligado; })[0], t = d.tarefas.filter(function (x) { return x.status === "trabalhando" || x.status === "fila"; });
+      var l = d.lembretes.filter(function (x) { return Date.parse(x.quando) > Date.now(); })[0];
+      info("infoPc", pc ? pc.nome : d.pcs.length ? "Desligado" : "Nenhum", !!pc);
+      info("infoEquipe", t.length ? t.length + (t.length > 1 ? " trabalhos" : " trabalho") : "Livre", !!t.length);
+      info("infoLembrete", l ? new Date(l.quando).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + " · " + l.texto : "Nenhum", !!l);
+      var ul = $("agora"); ul.textContent = "";
+      d.tarefas.slice(0, 4).forEach(function (x) {
+        var li = document.createElement("li"), atual = x.passos.filter(function (p) { return p.status === "trabalhando"; })[0];
+        li.dataset.s = x.status;
+        var b = document.createElement("strong"); b.textContent = atual ? atual.nome + " trabalhando" : { fila: "Na fila", trabalhando: "Chefe planejando", pronto: "Pronto", erro: "Não concluiu" }[x.status];
+        li.appendChild(b); li.appendChild(document.createTextNode(x.pedido)); ul.appendChild(li);
+      });
+      if (!d.tarefas.length) { var v = document.createElement("li"); v.textContent = "Nenhum trabalho ainda. Peça por voz ou na tela Agentes."; ul.appendChild(v); }
+    }).catch(function () { info("infoPc", "Sem contato"); });
   }
 
   // ------------------------------------------------------------------ eventos
@@ -1179,6 +1155,7 @@
   function mostrarVista(nome) {
     fecharCamera();
     ["assistente", "biblia", "ajustes"].forEach(function (v) { $("vista-" + v).hidden = v !== nome; });
+    document.body.dataset.vista = nome;
     $("esferaFlutuante").hidden = nome === "assistente"; // na tela do assistente a esfera grande já aparece
     document.querySelectorAll(".navegacao button").forEach(function (b) {
       if (b.dataset.vista === nome) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
@@ -1360,6 +1337,7 @@
     else adicionarMensagem("ia", "Tudo pronto. Toque na esfera e fale comigo. Para encerrar, é só dizer “pode encerrar”.");
   });
   desenhar();
+  atualizarInfo(); setInterval(atualizarInfo, 10000);
   // atalho vindo do núcleo do PC: #biblia/ler/João/3, #biblia/devocional, #biblia/plano
   function abrirPeloEndereco() {
     var partes = decodeURIComponent(location.hash.replace(/^#/, "")).split("/");
