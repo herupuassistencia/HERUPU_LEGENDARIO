@@ -25,6 +25,7 @@
     servidor: "",
     modo: "ambos",
     sensibilidade: 5,
+    pausaFala: 2.2, // segundos de silêncio até ele responder
     voz: "padrao",
     conversa: "aovivo",
     haUrl: "",
@@ -194,13 +195,16 @@
   var AVISOS_MIC = { "not-allowed": "O microfone está bloqueado para este site. Toque no cadeado, ao lado do endereço, e libere o microfone.", "service-not-allowed": "Este navegador não liberou o reconhecimento de voz. Use o Google Chrome.",
     "audio-capture": "Não achei o microfone. Confira se ele está ligado e se outro programa não está usando.", aborted: "Outra aba ou programa está usando o reconhecimento de voz. Deixe só uma aba do HERUPU aberta.", network: "O reconhecimento de voz do navegador ficou sem internet." };
   // ---- ouvido próprio (ouvido.js): sempre atento, sem botão. Diga "Herupu" e fale. O botão ESCUTA desliga.
-  var OUV = window.HerupuOuvido, esperandoFrase = null, relogioConversa = null, avisouOuvido = 0, depoisDeCalar = "";
+  var OUV = window.HerupuOuvido, esperandoFrase = null, relogioConversa = null, avisouOuvido = 0;
   function podeOuvir() { return !NAT && cfg.cerebro === "servidor" && !!senhaPainel() && !!OUV; }
   function chamou(texto) { // devolve o que veio depois do nome, ou null se não chamou
     var ps = String(texto).split(/\s+/), alvo = N.normalizar(cfg.frase).split(" "), nome = alvo[0] === "herupu", alvos = nome ? ["herupu", "erupu", "erupo", "irupu"] : [alvo.join(" ")];
     for (var i = 0; i < Math.min(ps.length, 6); i++) for (var n = nome ? 1 : alvo.length; n <= Math.max(2, alvo.length); n++) {
       var t = N.normalizar(ps.slice(i, i + n).join(" ")); if (nome) t = t.replace(/ /g, "");
       if (/^(grupos?|europa|europeu)$/.test(t)) continue;
+      // pelo som: "Zerupu", "Terupo", "Serrupu"... Em pedaços ("zero pu") só quando a frase é curta, para não acordar à toa
+      var som = t.replace(/o/g, "u").replace(/l/g, "r").replace(/([a-z])\1+/g, "$1");
+      if (nome && /^[hsztgj]?[ea]rupu/.test(som) && (n === 1 || i === 0 && ps.length <= 3) && !/\bpor|\bpov|\bpont|\bpou/.test(N.normalizar(ps.slice(i, i + n).join(" ")))) return ps.slice(i + n).join(" ").replace(/^[\s,.!?]+/, "");
       if (alvos.some(function (a) { return N.semelhanca(t, a) >= 0.8; })) return ps.slice(i + n).join(" ").replace(/^[\s,.!?]+/, "");
     }
     return null;
@@ -211,8 +215,12 @@
       senha: senhaPainel,
       nivel: function (v) { if (estado !== "falando") nivelAtual = nivelAtual * 0.6 + v * 0.9; },
       falando: function () { return estado === "falando"; },
-      comecou: function (porCima) { clearTimeout(relogioConversa); if (porCima && audioFala) audioFala.pause(); }, // você falou por cima: ele se cala para ouvir
-      nada: function (porCima) { if (porCima) continuarFala(); else prazoConversa(); },
+      comecou: function (porCima) { clearTimeout(relogioConversa); clearTimeout(relogioResposta); if (porCima && audioFala) audioFala.pause(); }, // você falou por cima: ele se cala para ouvir
+      nada: function () {
+        if (estado === "falando") { if (!OUV.ocupado()) continuarFala(); return; }
+        if (dito !== null) { agendarResposta(); return; }
+        if (estado === "ouvindo" && emConversa && falasPendentes.length) conversar(); else prazoConversa();
+      },
       frase: fraseOuvida,
       erro: function (e) {
         if (e.status === 401) { OUV.desligar(); mudarEstado("parado"); pintarEscuta(); aviso("Entre de novo na tela Equipe com a senha."); return; }
@@ -226,22 +234,39 @@
     clearTimeout(relogioConversa);
     if (emConversa && estado === "ouvindo") relogioConversa = setTimeout(function () { if (estado === "ouvindo") { emConversa = false; mudarEstado("vigia"); } }, 45000);
   }
-  function fraseOuvida(texto, porCima) {
-    if (esperandoFrase) { var ok = esperandoFrase; esperandoFrase = null; ok(texto); return; }
-    if (porCima && estado === "falando") {
-      tempoAteOuvir = 0;
+  // Junta tudo o que você diz, mesmo com pausas para respirar ou pensar, e só responde depois de um silêncio de verdade.
+  var dito = null, acordouAgora = false, fimDaFala = 0, relogioResposta = null;
+  var FALTA = " e ou mas que de do da dos das para pra pro com por porque entao tipo assim um uma o a os as no na em se quando como eu ele meu minha quero preciso ai ne tambem ";
+  function palavras(t) { return N.normalizar(t || "").split(" ").filter(Boolean); }
+  function juntar(texto, fim) { dito = ((dito || "") + " " + texto).trim(); fimDaFala = fim || Date.now(); agendarResposta(); }
+  function agendarResposta() {
+    clearTimeout(relogioResposta);
+    if (dito === null || estado !== "ouvindo") return;
+    var ps = palavras(dito), pausa = (Number(cfg.pausaFala) || 2.2) * 1000;
+    if (acordouAgora && !ps.length) pausa = Math.min(pausa, 1500); // só disse o nome
+    else if (/(,|\.\.\.|…)$/.test(dito) || FALTA.indexOf(" " + ps[ps.length - 1] + " ") >= 0) pausa += 1500; // a ideia ficou no meio
+    relogioResposta = setTimeout(function () {
+      if (dito === null || estado !== "ouvindo" || OUV.ocupado()) return; // ainda falando: a próxima frase agenda de novo
+      var t = dito, chamado = acordouAgora; dito = null; acordouAgora = false;
+      if (esperandoFrase) { var ok = esperandoFrase; esperandoFrase = null; ok(t); return; }
+      if (chamado && palavras(t).length < 2) { mudarEstado("falando"); falar(cfg.saudacao).then(conversar); return; }
+      responder(t);
+    }, Math.max(250, pausa - (Date.now() - fimDaFala)));
+  }
+  function fraseOuvida(texto, porCima, fim) {
+    if (estado === "falando") { // você falou por cima, ou continuou quando ele ia responder
+      tempoAteOuvir = porCima ? 0 : 9999;
       if (ehEco(texto) || N.normalizar(texto).length < 3) { continuarFala(); return; }
-      depoisDeCalar = texto; calar(); return; // a resposta anterior fecha e esta entra
+      var antes = dito; dito = ((antes || "") + " " + texto).trim(); fimDaFala = fim; calar(); return; // a resposta anterior fecha e ele volta a ouvir
     }
+    if (esperandoFrase && estado !== "ouvindo") { var ok = esperandoFrase; esperandoFrase = null; ok(texto); return; }
     if (estado === "vigia" || estado === "parado") {
       var resto = chamou(texto);
       if (resto === null) return; // conversa da sala: ignora e não mostra
-      emConversa = true; aviso("");
-      if (N.normalizar(resto).split(" ").filter(Boolean).length < 2) { mudarEstado("falando"); falar(cfg.saudacao).then(conversar); return; }
-      responder(resto); return;
+      emConversa = true; aviso(""); acordouAgora = true; mudarEstado("ouvindo"); juntar(resto, fim); return;
     }
-    if (estado === "ouvindo" && emConversa) { tempoAteOuvir = 9999; if (ehEco(texto)) { prazoConversa(); return; } responder(texto); return; }
-    if (estado === "pensando" && emConversa) depoisDeCalar = texto; // completou a ideia enquanto ele pensava
+    if (estado === "ouvindo") { tempoAteOuvir = 9999; if (ehEco(texto)) { agendarResposta(); prazoConversa(); return; } juntar(texto, fim); return; }
+    if (estado === "pensando" && emConversa) { dito = ((dito || "") + " " + texto).trim(); fimDaFala = fim; } // completou a ideia enquanto ele pensava
   }
   function responder(texto) {
     if (palavrasDeDescanso.test(texto) && texto.split(" ").length <= 5) {
@@ -256,7 +281,7 @@
   }
   function alternarEscuta(ligar) {
     cfg.sempreOuvindo = ligar; salvar();
-    if (!ligar) { OUV.desligar(); clearTimeout(relogioConversa); emConversa = false; depoisDeCalar = ""; calar(); mudarEstado("parado"); pintarEscuta(); return Promise.resolve(); }
+    if (!ligar) { OUV.desligar(); clearTimeout(relogioConversa); clearTimeout(relogioResposta); emConversa = false; dito = null; acordouAgora = false; calar(); mudarEstado("parado"); pintarEscuta(); return Promise.resolve(); }
     return ligarOuvido().then(function () { if (!emConversa) mudarEstado("vigia"); })
       .catch(function (e) { mudarEstado("parado"); pintarEscuta(); aviso(AVISOS_MIC[e.name === "NotAllowedError" ? "not-allowed" : "audio-capture"]); });
   }
@@ -467,6 +492,10 @@
       audioFala = new Audio(URL.createObjectURL(blob));
       audioFala.onended = function () { resolver(); };
       audioFala.onerror = function () { resolver(); };
+      if (OUV && OUV.ativo()) {
+        if (dito !== null) { resolver(); calar(); return; }   // você completou a ideia: refaz a resposta
+        if (OUV.ocupado()) return;                             // você ainda está falando: espera (continuarFala solta o áudio)
+      }
       audioFala.play().catch(function () { resolver(); });
     });
   }
@@ -936,15 +965,16 @@
   var falasPendentes = []; // resultados da equipe que chegaram no meio da conversa: fala na próxima pausa
   function conversar() {
     emConversa = true;
-    if (depoisDeCalar && podeOuvir() && OUV.ativo()) { var pendente = depoisDeCalar; depoisDeCalar = ""; responder(pendente); return; } // o que você disse vem primeiro
-    if (falasPendentes.length) {
+    var atento = podeOuvir() && OUV.ativo();
+    if (falasPendentes.length && !(atento && (dito !== null || OUV.ocupado()))) { // o que você está dizendo vem primeiro
       var f = falasPendentes.shift(); mudarEstado("falando");
       falar("A equipe terminou. " + f).then(function () { if (emConversa) conversar(); });
       return;
     }
     mudarEstado("ouvindo");
     if (podeOuvir() && OUV.ativo()) { // sempre atento: a próxima fala chega em fraseOuvida
-      prazoConversa(); return;
+      if (dito !== null) agendarResposta(); else prazoConversa();
+      return;
     }
     ouvirUmaFrase(9000).then(function (texto) {
       if (!emConversa) return; // o usuário tocou para parar
@@ -1047,7 +1077,7 @@
 
   function voltarAVigia() {
     emConversa = false;
-    if (!NAT && OUV && OUV.ativo()) { if (depoisDeCalar) conversar(); else mudarEstado("vigia"); return; }
+    if (!NAT && OUV && OUV.ativo()) { if (dito !== null) conversar(); else mudarEstado("vigia"); return; }
     if (!NAT) { mudarEstado("parado"); return; } // navegador: conversa encerrada, volta ao repouso (toque na esfera para falar de novo)
     if (estado === "parado") return;
     if (!fluxo && (NAT ? cfg.modo === "palmas" : cfg.modo !== "voz")) { mudarEstado("parado"); return; }
@@ -1299,7 +1329,7 @@
 
   // ajustes
   function preencherAjustes() {
-    $("cfgNome").value = cfg.nome; $("cfgFrase").value = cfg.frase; $("cfgSaudacao").value = cfg.saudacao;
+    $("cfgNome").value = cfg.nome; $("cfgFrase").value = cfg.frase; $("cfgSaudacao").value = cfg.saudacao; $("cfgPausa").value = String(cfg.pausaFala || 2.2);
     $("cfgNegocio").value = cfg.negocio; $("cfgCerebro").value = cfg.cerebro; $("cfgChave").value = cfg.chave;
     $("cfgModelo").value = cfg.modelo; $("cfgServidor").value = cfg.servidor; $("cfgModo").value = cfg.modo;
     $("cfgSensibilidade").value = cfg.sensibilidade; $("saidaSensibilidade").textContent = cfg.sensibilidade;
@@ -1343,7 +1373,7 @@
   $("salvarAjustes").addEventListener("click", function () {
     cfg.nome = $("cfgNome").value.trim() || PADRAO.nome;
     cfg.frase = $("cfgFrase").value.trim() || PADRAO.frase;
-    cfg.saudacao = $("cfgSaudacao").value.trim();
+    cfg.saudacao = $("cfgSaudacao").value.trim(); cfg.pausaFala = Number($("cfgPausa").value) || 2.2;
     cfg.negocio = $("cfgNegocio").value.trim();
     cfg.cerebro = $("cfgCerebro").value;
     cfg.chave = $("cfgChave").value.trim();

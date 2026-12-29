@@ -35,18 +35,18 @@
     fala.blocos.push(b); fala.total += dur;
     if (v > limiar * 0.7) { calado = 0; fala.voz += dur; } else calado += dur;
     if (calado >= (fala.voz < 0.7 ? 0.6 : 0.85) || fala.total > 27) {
-      var f = fala; fala = null; calado = 0;
+      var f = fala, calado2 = calado; fala = null; calado = 0;
       if (f.total > 27 && f.voz > 25) piso = Math.min(0.03, v); // ruído contínuo: reaprende o silêncio
       if (f.voz < 0.22) { op.nada(f.porCima); return; }
-      enviar(f);
+      f.fim = Date.now() - calado2 * 1000; enviar(f);
     }
   }
   function enviar(f) {
-    if (enviando >= 2) { op.nada(f.porCima); return; }
+    if (enviando >= 4) { op.nada(f.porCima); return; }
     enviando++;
     fetch("/api/ouvir", { method: "POST", headers: { "Content-Type": "application/octet-stream", "x-herupu-senha": op.senha() }, body: para16k(f.blocos, ctx.sampleRate).buffer })
       .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw Object.assign(new Error(j.erro || "erro " + r.status), { status: r.status }); return j; }); })
-      .then(function (j) { enviando--; if (!ligado) return; if (j.texto && /[a-zà-ú0-9]/i.test(j.texto)) op.frase(j.texto, f.porCima); else op.nada(f.porCima); },
+      .then(function (j) { enviando--; if (!ligado) return; if (j.texto && /[a-zà-ú0-9]/i.test(j.texto)) op.frase(j.texto, f.porCima, f.fim); else op.nada(f.porCima); },
         function (e) { enviando--; if (ligado) { op.nada(f.porCima); op.erro(e); } });
   }
   function ligar(opcoes) {
@@ -80,5 +80,5 @@
     if (ctx) ctx.close().catch(function () { /* ok */ });
     ctx = fluxo = no = null;
   }
-  window.HerupuOuvido = { ligar: ligar, desligar: desligar, ativo: function () { return ligado; }, rodando: function () { return !!(ligado && ctx && ctx.state === "running"); } };
+  window.HerupuOuvido = { ligar: ligar, desligar: desligar, ativo: function () { return ligado; }, ocupado: function () { return ligado && (!!fala || enviando > 0); }, rodando: function () { return !!(ligado && ctx && ctx.state === "running"); } };
 })();
