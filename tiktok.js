@@ -1,5 +1,5 @@
 /*
- * HERUPU LEGENDÁRIO — publicador do TikTok (Content Posting API oficial, sem navegador e sem Claude).
+ * HERUPU — publicador do TikTok (Content Posting API oficial, sem navegador e sem Claude).
  *
  * Precisa das chaves do app do TikTok (as mesmas do app da Central de Marketing):
  *   TIKTOK_CLIENT_KEY (ou TIKTOK_CLIENT_ID) e TIKTOK_CLIENT_SECRET no .env,

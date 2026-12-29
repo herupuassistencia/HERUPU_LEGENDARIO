@@ -2,7 +2,7 @@
   "name": "herupu-legendario-servidor",
   "version": "1.0.0",
   "private": true,
-  "description": "HERUPU LEGENDARIO - servidor unico (cerebro + voz Antonio + app) para o Contabo",
+  "description": "HERUPU - servidor unico (cerebro + voz Antonio + app) para o Contabo",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"

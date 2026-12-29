@@ -1,5 +1,5 @@
 /*
- * HERUPU LEGENDÁRIO — conversa AO VIVO (o mesmo modo do núcleo do PC).
+ * HERUPU — conversa AO VIVO (o mesmo modo do núcleo do PC).
  *
  * Inteligência: Gemini Live (modelo gemini-3.8-live), voz Algenib.
  * Você fala e ele responde na hora com a própria voz; dá para interromper.

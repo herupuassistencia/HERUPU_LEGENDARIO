@@ -1,9 +1,9 @@
 /*
- * HERUPU LEGENDÁRIO — Agente de Marketing.
+ * HERUPU — Agente de Marketing.
  *
  * Publica no Instagram e no Facebook pelas APIs oficiais da Meta (sem navegador, sem Claude),
  * guarda a fila de posts, publica sozinho no horário aprovado, lê comentários, sugere
- * respostas com a IA grátis do LEGENDÁRIO e monta o relatório da semana.
+ * respostas com a IA grátis do HERUPU e monta o relatório da semana.
  *
  * Variáveis no .env:
  *   MKT_SENHA         senha do painel de marketing (obrigatória — sem ela o módulo fica desligado)
@@ -1570,6 +1570,17 @@ module.exports = function criarMarketing({ chamarCerebro: cerebroGratis, enviarJ
     return estadoPiloto();
   }
 
+  // rascunho pedido por voz ou pela equipe de agentes: nunca publica sozinho
+  async function criarRascunho({ tema, redes, quando }) {
+    tema = String(tema || "").trim().slice(0, 500);
+    if (!tema) throw new Error("Falta o tema do post.");
+    const g = await gerarLegenda({ tema, rede: (redes || [])[0] });
+    const p = limparPost({ tema, legenda: g.legenda, redes, quando: quando || null });
+    p.origem = "voz"; p.ideiaImagem = g.ideia_imagem;
+    db.posts.push(p); salvar();
+    return p;
+  }
+
   // ------------------------------------------------------------ rotas
   async function tratar(req, res, url) {
     const auth = autorizado(req);
@@ -1653,13 +1664,8 @@ module.exports = function criarMarketing({ chamarCerebro: cerebroGratis, enviarJ
     }
     if (url === "/api/mkt/legenda") return enviarJson(res, 200, await gerarLegenda({ tema: String(corpo.tema || "").slice(0, 500), rede: corpo.rede, extra: String(corpo.extra || "").slice(0, 500) }));
     if (url === "/api/mkt/rascunho-voz") {
-      const tema = String(corpo.tema || "").slice(0, 500);
-      if (!tema) return enviarJson(res, 400, { erro: "Falta o tema do post." });
-      const g = await gerarLegenda({ tema, rede: (corpo.redes || [])[0] });
-      const p = limparPost({ tema, legenda: g.legenda, redes: corpo.redes, quando: corpo.quando || null });
-      p.origem = "voz"; p.ideiaImagem = g.ideia_imagem;
-      db.posts.push(p); salvar();
-      return enviarJson(res, 200, p);
+      if (!String(corpo.tema || "").trim()) return enviarJson(res, 400, { erro: "Falta o tema do post." });
+      return enviarJson(res, 200, await criarRascunho(corpo));
     }
     if (url === "/api/mkt/comentarios") return enviarJson(res, 200, { comentarios: await comentariosPendentes() });
     if (url === "/api/mkt/sugerir") return enviarJson(res, 200, await sugerirResposta(String(corpo.texto || "").slice(0, 1000), String(corpo.post || "")));
@@ -1892,5 +1898,5 @@ module.exports = function criarMarketing({ chamarCerebro: cerebroGratis, enviarJ
     return true;
   }
 
-  return { rotear, publicar, rodarAgenda, rodarPiloto, _db: () => db };
+  return { rotear, autorizado, chamarCerebro, criarRascunho, publicar, rodarAgenda, rodarPiloto, _db: () => db };
 };

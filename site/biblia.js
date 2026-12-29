@@ -1,5 +1,5 @@
 /*
- * HERUPU LEGENDÁRIO — Bíblia: leitura, devocional diário e planos de leitura com estudo.
+ * HERUPU — Bíblia: leitura, devocional diário e planos de leitura com estudo.
  *
  * Texto bíblico: bible-api.com (gratuito)
  *   almeida = João Ferreira de Almeida (português, domínio público)

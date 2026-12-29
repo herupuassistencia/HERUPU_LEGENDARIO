@@ -1,5 +1,5 @@
 /*
- * HERUPU LEGENDÁRIO — servidor único (roda no Contabo, atrás do nginx com HTTPS).
+ * HERUPU — servidor único (roda no Contabo, atrás do nginx com HTTPS).
  *
  * Entrega o app (pasta site/) e três rotas, com a chave do Google guardada só aqui:
  *   POST /api/chat    cérebro (Gemini) para o modo por turnos
@@ -7,6 +7,8 @@
  *   POST /api/falar   voz natural Antonio (Microsoft), a mesma do PC
  *   GET  /saude       diz se está no ar e se a chave está configurada
  *   /api/mkt/*        agente de marketing (ver marketing.js), protegido por MKT_SENHA
+ *   /api/agentes/*    equipe de agentes, memória e lembretes (ver agentes.js), mesma senha
+ *   /api/pc/*         ligação com os computadores (ver pc.js)
  *
  * Config por variáveis de ambiente (arquivo .env, formato CHAVE=valor):
  *   GEMINI_API_KEY         (obrigatória)
@@ -109,7 +111,7 @@ async function rotaChat(req, res) {
   }
   conteudos.push(atual);
   const pedido = {
-    systemInstruction: { parts: [{ text: String(corpo.instrucoes || "").slice(0, 8000) }] },
+    systemInstruction: { parts: [{ text: String(corpo.instrucoes || "").slice(0, 16000) }] },
     contents: conteudos,
     generationConfig: { responseMimeType: "application/json", temperature: 0.6 },
   };
@@ -363,10 +365,14 @@ async function falarMp3(texto) {
   return Buffer.concat(pedacos);
 }
 const marketing = require("./marketing")({ chamarCerebro, enviarJson, lerCorpo, TIPOS, falarMp3 });
+// HERUPU nos computadores e equipe de agentes (mesma senha do marketing)
+const DIR_DADOS = path.join(__dirname, "dados");
+const pc = require("./pc")({ enviarJson, lerCorpo, autorizado: marketing.autorizado, DIR_DADOS });
+const agentes = require("./agentes")({ chamarCerebro: marketing.chamarCerebro, enviarJson, lerCorpo, autorizado: marketing.autorizado, criarRascunho: marketing.criarRascunho, pc, DIR_DADOS });
 
 const servidor = http.createServer((req, res) => {
   const url = (req.url || "").split("?")[0];
-  if (marketing.rotear(req, res, url)) return;
+  if (marketing.rotear(req, res, url) || pc.rotear(req, res, url) || agentes.rotear(req, res, url)) return;
   if (req.method === "GET" && url === "/saude") return enviarJson(res, 200, { ok: true, chave: Boolean(CHAVE), voz: Boolean(MsEdgeTTS) });
   if (req.method === "POST" && url === "/api/chat") return rotaChat(req, res).catch(() => enviarJson(res, 500, { erro: "falha" }));
   if (req.method === "POST" && url === "/api/token") return rotaToken(req, res).catch(() => enviarJson(res, 500, { erro: "falha" }));

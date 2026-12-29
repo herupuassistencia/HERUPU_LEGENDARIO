@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# HERUPU LEGENDÁRIO — instala o servidor no Contabo. Rode dentro da pasta do projeto:
+# HERUPU — instala o servidor no Contabo. Rode dentro da pasta do projeto:
 #   bash instalar.sh
 set -e
 cd "$(dirname "$0")"
-echo "== HERUPU LEGENDARIO: instalando =="
+echo "== HERUPU: instalando =="
 
 if ! command -v node >/dev/null 2>&1; then
   echo "Node não encontrado. Instalando Node 20..."
@@ -33,7 +33,7 @@ fi
 SERVICO=/etc/systemd/system/herupu-legendario.service
 sudo tee "$SERVICO" >/dev/null <<SVC
 [Unit]
-Description=HERUPU LEGENDARIO
+Description=HERUPU
 After=network.target
 
 [Service]

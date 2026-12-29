@@ -1,7 +1,7 @@
 /*
- * HERUPU LEGENDÁRIO — Editor de vídeo IA (estilo "EDIT IA"), tudo no servidor, grátis e sem Claude.
+ * HERUPU — Editor de vídeo IA (estilo "EDIT IA"), tudo no servidor, grátis e sem Claude.
  *
- * O Aécio grava o vídeo bruto no celular e envia pelo painel de Marketing (aba Editor). O LEGENDÁRIO:
+ * O Aécio grava o vídeo bruto no celular e envia pelo painel de Marketing (aba Editor). O HERUPU:
  *   1. ajusta para 9:16 (1080x1920, 30 qps)
  *   2. transcreve com o tempo de cada palavra (faster-whisper, ferramentas/transcrever.py)
  *   3. corta as pausas e silêncios (ffmpeg silencedetect)

@@ -1,5 +1,5 @@
 /*
- * HERUPU LEGENDÁRIO — Estúdio: cria artes (JPG) e Reels (MP4 9:16 com narração do Antonio) no próprio servidor.
+ * HERUPU — Estúdio: cria artes (JPG) e Reels (MP4 9:16 com narração do Antonio) no próprio servidor.
  * Grátis e sem Claude: SVG -> PNG (resvg), vídeo com ffmpeg, voz com msedge-tts.
  * Requer no servidor: apt-get install -y ffmpeg (a fonte Poppins vem na pasta marca/)
  */

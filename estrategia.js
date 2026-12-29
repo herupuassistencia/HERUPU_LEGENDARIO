@@ -1,5 +1,5 @@
 /*
- * HERUPU LEGENDÁRIO — conhecimento do Estrategista Viral.
+ * HERUPU — conhecimento do Estrategista Viral.
  * É o "manual" que a IA grátis recebe para planejar conteúdo que alcança gente nova,
  * em vez de só anunciar. Edite à vontade: é texto puro.
  */

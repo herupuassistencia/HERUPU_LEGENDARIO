@@ -1,8 +1,8 @@
 /*
- * HERUPU LEGENDÁRIO — ligação com o Google Drive (API oficial, sem navegador e sem Claude).
+ * HERUPU — ligação com o Google Drive (API oficial, sem navegador e sem Claude).
  *
  * - Lê as artes e vídeos das pastas de marketing do Drive e transforma em modelos do piloto.
- * - Salva no Drive tudo o que o piloto cria (pasta "HERUPU LEGENDÁRIO / Posts gerados / AAAA-MM").
+ * - Salva no Drive tudo o que o piloto cria (pasta "HERUPU / Posts gerados / AAAA-MM").
  *
  * Precisa de um "ID do cliente OAuth" do Google Cloud (tipo Aplicativo da Web), com a API do Google Drive ativada
  * e o URI de redirecionamento: https://ia.herupusistemas.com.br/mkt/google/retorno
@@ -14,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 
-const PASTA_RAIZ = "HERUPU LEGENDÁRIO";
+const PASTA_RAIZ = "HERUPU LEGENDÁRIO"; // nome da pasta que já existe no Drive: não trocar, senão ele perde os modelos
 const PASTA_POSTS = "Posts gerados";
 const PASTA_LANCAMENTO = "HERUPU Marketing - Lançamento Nacional";
 const ESCOPO = "https://www.googleapis.com/auth/drive";
@@ -119,7 +119,7 @@ module.exports = function criarDrive({ DIR_DADOS, URL_PUBLICA }) {
     return j.id;
   }
 
-  // ------------------------------------------------------------ pastas de leitura (padrão: Lançamento Nacional + HERUPU LEGENDÁRIO/Modelos)
+  // ------------------------------------------------------------ pastas de leitura (padrão: Lançamento Nacional + HERUPU/Modelos)
   const SEGMENTOS_PASTA = { "Captação de técnicos": "tecnicos", "Captação de clientes": "clientes", "Energia solar": "solar", "Segurança eletrônica": "seguranca", "Programação de sistemas": "programacao", "Qualquer segmento": "todos" };
   async function prepararPastas() {
     if (g.pastas && g.pastas.length) return g.pastas;

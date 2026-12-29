@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HERUPU LEGENDÁRIO — Editor IA: transcreve um WAV (16 kHz mono) com o tempo de cada palavra.
+"""HERUPU — Editor IA: transcreve um WAV (16 kHz mono) com o tempo de cada palavra.
 
 Uso: python3 transcrever.py audio.wav [modelo] [texto_certo.txt]
 Com o texto certo (vídeo narrado a partir de um roteiro), as palavras da legenda saem do roteiro

@@ -1,4 +1,4 @@
-# HERUPU LEGENDÁRIO no seu servidor (Contabo), no seu domínio
+# HERUPU no seu servidor (Contabo), no seu domínio
 
 Tudo roda no seu Contabo, pelo Termius. A chave do Google fica só no servidor.
 Você atualiza no futuro com `git pull` + reiniciar — sem PC, sem Netlify.
@@ -32,7 +32,7 @@ sudo certbot --nginx -d SEU-DOMINIO.com
 (Se não tiver o certbot: `sudo apt-get install -y certbot python3-certbot-nginx`)
 
 ## Passo 4 — usar
-Abra `https://SEU-DOMINIO.com` no celular. Toque na esfera, diga "Legendário".
+Abra `https://SEU-DOMINIO.com` no celular. Toque na esfera, diga "Herupu".
 Para virar app: menu do Chrome > Adicionar à tela inicial.
 
 ## Atualizar depois
@@ -51,14 +51,14 @@ sudo systemctl restart herupu-legendario
 ## Agente de Marketing
 Painel em `https://ia.herupusistemas.com.br/marketing.html` (botão **Marketing** no menu de baixo).
 
-- Cria posts para **Instagram** e **Facebook** com legenda escrita pela IA grátis do LEGENDÁRIO.
+- Cria posts para **Instagram** e **Facebook** com legenda escrita pela IA grátis do HERUPU.
 - Imagens são ajustadas sozinhas para o formato do Instagram (JPG, 4:5 a 1,91:1) e carrossel até 10.
 - **Agenda:** posts aprovados publicam sozinhos no horário, sem navegador e sem Claude.
   Um post nunca é publicado duas vezes na mesma rede.
 - **Comentários:** lista os comentários sem resposta e a IA sugere a resposta pelo kit.
   Resposta automática opcional; reclamações e spam ficam sempre para o dono.
 - **Relatório:** alcance, curtidas, comentários e salvos dos últimos posts.
-- **Por voz:** "Legendário, cria um post sobre técnicos de refrigeração para sexta às 18h" cria um **rascunho**
+- **Por voz:** "Herupu, cria um post sobre técnicos de refrigeração para sexta às 18h" cria um **rascunho**
   (nunca publica sozinho; você confere, coloca a imagem e aprova no painel).
 
 Configuração no `.env`: `MKT_SENHA` e `META_APP_ID` (a Chave Secreta da Meta pode ser colada no painel). Veja `env-exemplo.txt`.
@@ -108,6 +108,17 @@ Os dados ficam em `dados/` (fora do Git). Faça backup dessa pasta junto com o `
   e legenda, sem repetir o que já foi publicado. O conhecimento da IA (produtos e regras de viralização) fica em `estrategia.js`.
 - **Links rastreáveis:** `https://ia.herupusistemas.com.br/r/<nome>` conta cada clique e leva ao destino (cadastro, app, WhatsApp).
 
+## Equipe de agentes (tela Agentes)
+Painel em `/agentes.html`, com a mesma senha do Marketing. O **chefe** divide o pedido entre pesquisador, secretário, energia solar,
+segurança, sistemas, marketing, plataforma, computador e programador, e junta tudo numa resposta. Código em `agentes.js`; dados em `dados/agentes.json`.
+- **Saber:** o que você ensina (preços, serviços, regras) e a memória sobre você. **Agenda:** lembretes.
+- Nenhum agente publica, envia ou compra: no Marketing eles só criam rascunho.
+
+## HERUPU no PC (Windows)
+Agentes → PC → **Ligar um computador**: baixe o instalador no PC e digite o código (10 minutos, uso único). Precisa do Node.js.
+O PC abre a conexão; nenhuma porta fica aberta. Permissões em `%USERPROFILE%\.herupu-pc\config.json`: "sempre", "perguntar" ou "nunca".
+Rodar comandos sempre pede o Sim na tela do PC. Arquivos só em `HERUPU-Projetos`. Código: `pc.js` (servidor) e `site/pc/herupu-pc.js` (PC).
+
 ## App Android (pasta android/)
 Kotlin puro, abre https://ia.herupusistemas.com.br e entrega ao site a ponte `HerupuNativo`:
 abrir apps, música (Spotify/YouTube Music), alarme, timer, lanterna, volume, Acessibilidade (tocar, escrever, rolar,
@@ -120,7 +131,7 @@ A chave de assinatura (android/assinatura) precisa ser a mesma em toda versão, 
 Aba **🤖 Piloto** do painel de marketing.
 
 - Escolha os horários (padrão 09:00 Reel, 13:00 arte, 19:30 Reel), o foco de cada um e as redes (Instagram, Facebook, TikTok).
-- O LEGENDÁRIO monta sozinho os posts de **hoje e amanhã**, um a cada 10 minutos: roteiro e legenda pela IA grátis,
+- O HERUPU monta sozinho os posts de **hoje e amanhã**, um a cada 10 minutos: roteiro e legenda pela IA grátis,
   arte ou Reel no estúdio (ffmpeg + voz do Antonio) e agenda. Não usa o Claude nem navegador.
 - **Aprovação:** "Publicar sozinho" agenda direto; "Esperar eu aprovar" deixa como rascunho.
 - **Modelos:** envie em "Meus modelos" as imagens e vídeos já criados (Gemini, Flow, Canva). Cada post usa um modelo
@@ -146,7 +157,7 @@ e de vídeos reais grátis (Pixabay, se a chave estiver em Ajustes), a legenda u
 e o Leão HERUPU fecha o vídeo.
 
 **Ou edite um vídeo seu:**
-Grave o vídeo bruto no celular e envie pela aba **🎬 Editor**. O LEGENDÁRIO devolve o Reels pronto, no próprio servidor, grátis e sem Claude:
+Grave o vídeo bruto no celular e envie pela aba **🎬 Editor**. O HERUPU devolve o Reels pronto, no próprio servidor, grátis e sem Claude:
 corta as pausas, legenda palavra por palavra (palavra falada em destaque), zoom nos cortes, gancho no início, selo HERUPU,
 trilha que abaixa quando você fala, animações dos comandos `/animar` e o Leão HERUPU no fim. Depois é só tocar em
 **Criar post com este vídeo** (a IA já deixa a legenda pronta) e seguir como qualquer Reel.

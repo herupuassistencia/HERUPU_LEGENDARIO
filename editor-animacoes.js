@@ -1,5 +1,5 @@
 /*
- * HERUPU LEGENDÁRIO — Editor IA: animações dos comandos /animar.
+ * HERUPU — Editor IA: animações dos comandos /animar.
  * Cada animação é um desenho SVG calculado quadro a quadro (t vai de 0 a 1),
  * transformado em PNG pelo resvg e em vídeo pelo ffmpeg. Grátis, sem navegador e sem Claude.
  *

@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>HERUPU · Agentes</title>
+<meta name="theme-color" content="#050507">
+<meta name="robots" content="noindex">
+<link rel="icon" href="icone.svg" type="image/svg+xml">
+<link rel="stylesheet" href="estilo.css">
+<style>
+  .vista { display: flex; flex-direction: column; gap: 12px; }
+  .vista[hidden], [hidden] { display: none !important; }
+  .abas { grid-template-columns: repeat(4, 1fr); }
+  .abas button { font-size: 11px; letter-spacing: .5px; }
+  textarea, input[type=text], input[type=password], input[type=datetime-local], select { width: 100%; }
+  .campo { display: block; margin: 12px 0 6px; font-size: 14px; }
+  .painel > .botao, .painel form > .botao { margin-top: 12px; width: 100%; }
+  .item { border-top: 1px solid var(--borda); padding: 12px 0; }
+  .item:first-child { border-top: 0; }
+  .item p { margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .passos { list-style: none; margin: 8px 0; padding: 0; font-size: 14px; }
+  .passos li { padding: 3px 0; color: var(--suave); }
+  .passos li[data-s=pronto] { color: var(--texto); }
+  .passos li[data-s=erro] { color: #ff8f8f; }
+  .apagar { background: none; border: 0; color: var(--suave); text-decoration: underline; cursor: pointer; min-height: 40px; padding: 0; }
+  .codigo { font: 700 30px var(--mono); letter-spacing: 5px; text-align: center; margin: 14px 0; }
+  details summary { cursor: pointer; min-height: 32px; color: var(--azul-vivo); }
+</style>
+</head>
+<body>
+<div class="tela">
+  <header class="topo">
+    <div class="marca"><span class="marca-nome">HERUPU</span><span class="marca-sub">equipe de agentes</span></div>
+    <a class="estado" href="./">‹ Assistente</a>
+  </header>
+  <p class="aviso" id="aviso" role="status" hidden></p>
+
+  <main id="login" hidden>
+    <section class="painel">
+      <h1 class="titulo-secao">ENTRAR</h1>
+      <p class="nota">É a mesma senha do painel de Marketing.</p>
+      <form id="formLogin"><label class="campo" for="senha">Senha</label><input id="senha" type="password" autocomplete="current-password"><button class="botao principal" type="submit">ENTRAR</button></form>
+    </section>
+  </main>
+
+  <div id="painel" hidden>
+    <div class="abas" role="tablist" aria-label="Agentes">
+      <button type="button" role="tab" data-aba="pedidos" aria-selected="true">PEDIDOS</button>
+      <button type="button" role="tab" data-aba="saber" aria-selected="false">SABER</button>
+      <button type="button" role="tab" data-aba="agenda" aria-selected="false">AGENDA</button>
+      <button type="button" role="tab" data-aba="pc" aria-selected="false">PC</button>
+    </div>
+    <br>
+    <main class="vista" data-vista="pedidos">
+      <section class="painel">
+        <form id="formPedido"><label class="campo" for="pedido">O que a equipe deve fazer?</label>
+          <textarea id="pedido" rows="4" placeholder="Ex.: pesquise as notícias de energia solar da semana e faça um rascunho de post"></textarea>
+          <button class="botao principal" type="submit">PASSAR PARA A EQUIPE</button></form>
+      </section>
+      <section class="painel"><h2 class="titulo-secao">ANDAMENTO</h2><div id="tarefas"></div></section>
+      <section class="painel"><h2 class="titulo-secao">SUA EQUIPE</h2><div id="agentes"></div></section>
+    </main>
+    <main class="vista" data-vista="saber" hidden>
+      <section class="painel"><h2 class="titulo-secao">ENSINAR O HERUPU</h2>
+        <p class="nota">Preços, serviços, perguntas de clientes, regras da empresa. Não coloque senhas nem dados pessoais de clientes: o texto vai para as IAs quando o assunto aparecer.</p>
+        <form id="formSaber"><label class="campo" for="sAgente">Para quem</label><select id="sAgente"></select>
+          <label class="campo" for="sTitulo">Título</label><input id="sTitulo" type="text" maxlength="120">
+          <label class="campo" for="sTexto">Conteúdo</label><textarea id="sTexto" rows="7"></textarea>
+          <button class="botao principal" type="submit">ENSINAR</button></form></section>
+      <section class="painel"><h2 class="titulo-secao">O QUE ELE APRENDEU</h2><div id="conhecimento"></div></section>
+      <section class="painel"><h2 class="titulo-secao">MEMÓRIA SOBRE VOCÊ</h2>
+        <form id="formMemoria"><label class="campo" for="mTexto">Guardar um fato</label><input id="mTexto" type="text" maxlength="400"><button class="botao" type="submit">GUARDAR</button></form>
+        <div id="memoria"></div></section>
+    </main>
+    <main class="vista" data-vista="agenda" hidden>
+      <section class="painel"><h2 class="titulo-secao">NOVO LEMBRETE</h2>
+        <form id="formLembrete"><label class="campo" for="lTexto">Lembrar de quê</label><input id="lTexto" type="text" maxlength="300">
+          <label class="campo" for="lQuando">Dia e hora (Macapá)</label><input id="lQuando" type="datetime-local"><button class="botao principal" type="submit">CRIAR</button></form>
+        <p class="nota">O aviso aparece no app aberto e na tela do PC ligado ao HERUPU.</p></section>
+      <section class="painel"><h2 class="titulo-secao">LEMBRETES</h2><div id="lembretes"></div></section>
+    </main>
+    <main class="vista" data-vista="pc" hidden>
+      <section class="painel"><h2 class="titulo-secao">SEUS COMPUTADORES</h2><div id="pcs"></div>
+        <button class="botao principal" type="button" id="novoPc">LIGAR UM COMPUTADOR</button>
+        <div id="caixaCodigo" hidden>
+          <p class="codigo" id="codigo"></p>
+          <p class="nota">1. No computador, <a href="pc/instalar-herupu-pc.cmd" download>baixe o instalador</a> e abra.<br>2. Digite esse código quando ele pedir. Vale 10 minutos e só uma vez.</p>
+        </div></section>
+      <section class="painel"><h2 class="titulo-secao">O QUE ELE PODE FAZER NO PC</h2>
+        <p class="nota"><strong>Direto:</strong> abrir programas e sites, volume, música, avisos, bloquear a tela e criar arquivos na pasta HERUPU-Projetos.</p>
+        <p class="nota"><strong>Só com o seu Sim na tela do PC:</strong> rodar comandos e ver a tela.</p>
+        <p class="nota">As permissões são mudadas somente no próprio PC. Fechar a janela do HERUPU PC desliga o acesso.</p></section>
+    </main>
+  </div>
+</div>
+<script src="agentes.js"></script>
+</body>
+</html>

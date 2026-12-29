@@ -46,7 +46,7 @@ class Ponte(private val act: MainActivity) {
       "requestPermissions" -> act.precisa(arrayOf(Manifest.permission.RECORD_AUDIO)) { g -> fim(JSONObject().put("microfone", if (g) "granted" else "denied")) }
       "ouvir" -> act.precisa(arrayOf(Manifest.permission.RECORD_AUDIO)) { g -> if (!g) fim(JSONObject().put("texto", "")) else ouvir(fim) }
       "vigiaPalavra" -> {
-        ServicoFundo.frases = (0 until (a.optJSONArray("frases")?.length() ?: 0)).map { a.getJSONArray("frases").getString(it) }.ifEmpty { listOf("legendário") }
+        ServicoFundo.frases = (0 until (a.optJSONArray("frases")?.length() ?: 0)).map { a.getJSONArray("frases").getString(it) }.ifEmpty { listOf("herupu") }
         ServicoFundo.vigiar = a.optBoolean("ligar")
         if (ServicoFundo.vigiar) act.precisa(arrayOf(Manifest.permission.RECORD_AUDIO)) { g -> if (g) ServicoFundo.iniciar(act); fim(ok()) }
         else { ServicoFundo.atualizar(act); fim(ok()) }

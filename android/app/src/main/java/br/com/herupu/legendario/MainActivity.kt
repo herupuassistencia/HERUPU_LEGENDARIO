@@ -14,7 +14,7 @@ import androidx.webkit.WebViewFeature
 import org.json.JSONObject
 
 /**
- * HERUPU LEGENDÁRIO para Android.
+ * HERUPU para Android.
  * Abre o assistente do servidor e entrega ao site a ponte "HerupuNativo" (o mesmo nome que o site já usa),
  * para ele controlar o celular: apps, música, alarme, lanterna, volume e a tela (pela Acessibilidade).
  */

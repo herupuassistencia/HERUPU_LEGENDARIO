@@ -18,14 +18,14 @@ import org.json.JSONObject
 import java.text.Normalizer
 
 /**
- * Mantém o LEGENDÁRIO vivo com o app minimizado: ouve a palavra de chamada ("Legendário")
+ * Mantém o HERUPU vivo com o app minimizado: ouve a palavra de chamada ("Herupu")
  * e mostra a esfera flutuante por cima dos outros apps. A conversa continua em segundo plano.
  */
 class ServicoFundo : Service() {
   companion object {
     @Volatile var vigiar = false
     @Volatile var esfera = false
-    @Volatile var frases: List<String> = listOf("legendário")
+    @Volatile var frases: List<String> = listOf("herupu")
     private var inst: ServicoFundo? = null
     private var pausado = false
     fun iniciar(c: Context) {
@@ -51,7 +51,7 @@ class ServicoFundo : Service() {
     if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel(canal, "HERUPU em segundo plano", NotificationManager.IMPORTANCE_LOW))
     val abrir = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).putExtra("acordar", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     val n = Notification.Builder(this, canal).setSmallIcon(android.R.drawable.ic_btn_speak_now)
-      .setContentTitle("HERUPU LEGENDÁRIO").setContentText("Pronto para te ouvir. Diga \"${frases.first()}\".")
+      .setContentTitle("HERUPU").setContentText("Pronto para te ouvir. Diga \"${frases.first()}\".")
       .setContentIntent(abrir).setOngoing(true).build()
     if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) else startForeground(1, n)
     if (lock == null) lock = (getSystemService(POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "herupu:fundo").apply { acquire() }
