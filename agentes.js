@@ -430,6 +430,7 @@ module.exports = function criarAgentes({ chamarCerebro, cerebros, enviarJson, le
     });
     if (rota === "pedir") return enviarJson(res, 200, { id: pedir(c.pedido, c.pilotar === true).id });
     if (rota === "pc") return enviarJson(res, 200, { ok: true, mensagem: await executar.pc(c) });
+    if (rota === "andamento") return enviarJson(res, 200, { fala: andamentoFalado() });
     if (rota === "complementar") {
       const t = escolherAtiva(), x = texto(c.texto, 1000); if (!x) throw new Error("Faltou dizer o que mudar.");
       if (!t) return enviarJson(res, 200, { ok: true, tinha: false });
@@ -480,6 +481,12 @@ module.exports = function criarAgentes({ chamarCerebro, cerebros, enviarJson, le
   function andamento() {
     return ativas().slice(0, 4).map((t) => `- "${t.pedido.slice(0, 200)}"${t.extras && t.extras.length ? ` (acrescentado: ${t.extras.join("; ").slice(0, 300)})` : ""}: ` +
       (t.status === "fila" ? "esperando a vez" : t.passos.length ? t.passos.map((p) => `${p.nome} ${{ fila: "ainda não começou", trabalhando: "trabalhando" + (p.andamento ? " (" + p.andamento + ")" : ""), pronto: "já terminou", erro: "falhou" }[p.status]}`).join(", ") : "planejando")).join("\n");
+  }
+  function andamentoFalado() { // frase pronta, sem IA: o andamento nunca é inventado
+    const l = ativas(); if (!l.length) return "";
+    const uma = (t) => { const p = t.passos.find((x) => x.status === "trabalhando"), feitos = t.passos.filter((x) => x.status === "pronto").length, curto = t.pedido.split(/[.\n]/)[0].slice(0, 70);
+      return `${curto}: ` + (t.status === "fila" ? "está esperando a vez" : !t.passos.length ? "estou planejando" : t.direto ? "estou no computador agora" + (p && p.andamento ? ", " + p.andamento.toLowerCase() : "") : `${p ? "agora está com " + p.nome : "estou juntando tudo"}, e ${feitos} de ${t.passos.length} ${t.passos.length === 1 ? "parte já ficou pronta" : "partes já ficaram prontas"}`); };
+    return (l.length > 1 ? `Tenho ${l.length} trabalhos. ` : "Ainda estou fazendo. ") + l.slice(0, 3).map(uma).join(". ") + ". Eu aviso quando terminar.";
   }
   const escolherAtiva = () => { const a = ativas(); return a.find((x) => x.direto && x.status === "trabalhando") || a.slice().sort((x, y) => Date.parse(y.em) - Date.parse(x.em))[0]; };
   function contexto(mensagem) {

@@ -1042,7 +1042,19 @@
     });
   }
 
+  // "como está?", "já terminou?": responde com o andamento real, direto do servidor
+  var PERGUNTA_ANDAMENTO = /\b(como (e que )?(esta|ta|anda|vai|ficou)|ja (terminou|acabou|ficou pront\w|fez|esta pront\w)|ta pront\w|esta pront\w|falta muito|em que pe|andamento)\b/;
   function processar(texto, imagem) {
+    if (texto && !arguments[1] && senhaPainel() && palavras(texto).length <= 12 && PERGUNTA_ANDAMENTO.test(N.normalizar(texto))) {
+      var eu = this, tudo = arguments;
+      return apiAgentes("andamento").catch(function () { return {}; }).then(function (j) {
+        if (!j.fala) return pensarEResponder.apply(eu, tudo);
+        adicionarMensagem("eu", tudo[0]); historico.push({ papel: "user", texto: tudo[0] }, { papel: "model", texto: j.fala }); adicionarMensagem("ia", j.fala); mudarEstado("falando"); return falar(j.fala);
+      });
+    }
+    return pensarEResponder.apply(this, arguments);
+  }
+  function pensarEResponder(texto, imagem) {
     adicionarMensagem("eu", texto, imagem ? { imagem: imagem.previa } : null);
     mudarEstado("pensando");
     var tempoReal = cfg.cerebro === "servidor" && senhaPainel() && !vozDaIA();
