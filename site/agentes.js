@@ -43,7 +43,7 @@
         el("strong", { texto: t.pedido }), el("div", { classe: "nota", texto: data(t.em) + " · " + NOMES[t.status] }),
         el("ul", { classe: "passos" }, t.passos.map(function (p) { return el("li", { "data-s": p.status, texto: (p.status === "pronto" ? "✓ " : p.status === "erro" ? "✕ " : "○ ") + p.nome + ": " + NOMES[p.status] }); })),
         t.resposta || t.erro ? el("p", { texto: t.resposta || t.erro }) : null,
-        t.status === "erro" ? el("button", { classe: "botao", type: "button", texto: "TENTAR DE NOVO", onclick: function () { this.disabled = true; api("agentes/pedir", { pedido: t.pedido, pilotar: !!t.direto }).then(atualizar).catch(function (e) { aviso(e.message); }); } }) : null,
+        t.status === "erro" ? el("button", { classe: "botao", type: "button", texto: "TENTAR DE NOVO", onclick: function () { this.disabled = true; api("agentes/pedir", { pedido: t.pedido, pilotar: !!t.direto, onde: t.onde }).then(atualizar).catch(function (e) { aviso(e.message); }); } }) : null,
           t.links && t.links.length ? el("div", {}, t.links.map(function (x) { return el("a", { classe: "botao", href: x.url, target: "_blank", rel: "noopener", texto: "ABRIR: " + x.nome }); })) : null,
           t.imagens && t.imagens.length ? el("div", { classe: "galeria" }, t.imagens.map(function (x) { return el("a", { href: x.url, target: "_blank", rel: "noopener" }, [el("img", { src: x.url, alt: x.nome, loading: "lazy" }), el("span", { texto: x.nome })]); })) : null, det]);
     }), "Nenhum pedido ainda.");
@@ -55,7 +55,7 @@
     }), "Nada ensinado ainda. Comece pelos seus preços e serviços.");
     lista("memoria", dados.memoria.map(function (m) { return el("div", { classe: "item" }, [el("div", { texto: m.texto }), apagar("agentes/memoria-excluir", { id: m.id })]); }), "Nada guardado ainda.");
     lista("lembretes", dados.lembretes.map(function (l) { return el("div", { classe: "item" }, [el("strong", { texto: data(l.quando) + (Date.parse(l.quando) < Date.now() ? " · já passou" : "") }), el("div", { texto: l.texto }), apagar("agentes/lembrete-excluir", { id: l.id })]); }), "Nenhum lembrete.");
-    lista("pcs", dados.pcs.map(function (p) { return el("div", { classe: "item" }, [el("strong", { texto: p.nome }), el("div", { classe: "nota", texto: p.ligado ? "● Ligado agora" : "○ Desligado" }), apagar("pc/remover", { id: p.id }, "Tirar o acesso do computador " + p.nome + "?")]); }), "Nenhum computador ligado.");
+    lista("pcs", dados.pcs.map(function (p) { return el("div", { classe: "item" }, [el("strong", { texto: (p.tipo === "celular" ? "Celular: " : "") + p.nome }), el("div", { classe: "nota", texto: p.ligado ? "● Ligado agora" + (p.tipo === "celular" ? "" : p.acesso === "total" ? " · acesso total" : " · só a pasta de projetos") : "○ Desligado" }), apagar("pc/remover", { id: p.id }, "Tirar o acesso de " + p.nome + "?")]); }), "Nenhum computador ligado.");
     if (!$("sAgente").options.length) [{ id: "todos", nome: "Toda a equipe" }].concat(dados.agentes).forEach(function (a) { $("sAgente").appendChild(el("option", { value: a.id, texto: a.nome })); });
   }
   function atualizar() {

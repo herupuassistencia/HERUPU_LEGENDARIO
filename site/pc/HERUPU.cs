@@ -333,7 +333,7 @@ static class Program {
     static readonly Piloto piloto = new Piloto();
     static volatile bool parado, ativo, perguntando; static double andou;
     static IntPtr gTecla, gMouse; static Win.Gancho fTecla, fMouse;
-    static MenuItem mEstado;
+    static MenuItem mEstado, mTotal; static readonly object escrita = new object();
 
     public static void Parou() { if (parado) throw new OperationCanceledException("Você parou o HERUPU."); }
     public static void Registrar(string t) {
@@ -381,7 +381,7 @@ static class Program {
         switch (S(d, "op")) {
             case "confirmar": return Confirmar(S(d, "texto"), S(d, "sim") == "" ? "Sim" : S(d, "sim"), S(d, "nao") == "" ? "Não" : S(d, "nao"), 90);
             case "codigo": return PedirCodigo(S(d, "texto"));
-            case "estado": NaTela<bool>(delegate { string t = S(d, "texto"); mEstado.Text = t; icone.Text = "HERUPU: " + (t.Length > 50 ? t.Substring(0, 50) : t); if (B(d, "balao")) icone.ShowBalloonTip(4000, "HERUPU", t, ToolTipIcon.Info); return true; }); return true;
+            case "estado": NaTela<bool>(delegate { string t = S(d, "texto"); mEstado.Text = t; if (d.ContainsKey("total")) mTotal.Checked = B(d, "total"); icone.Text = "HERUPU: " + (t.Length > 50 ? t.Substring(0, 50) : t); if (B(d, "balao")) icone.ShowBalloonTip(4000, "HERUPU", t, ToolTipIcon.Info); return true; }); return true;
             case "iniciar": parado = false; NaTela<bool>(delegate { Ganchos(true); ativo = true; if (tela != null && tela.Visible) tela.WindowState = FormWindowState.Minimized; Flutuar(); faixa.Mostrar(S(d, "texto")); return true; }); Thread.Sleep(350); return true;
             case "fim": NaTela<bool>(delegate { Encerrar(); return true; }); return true;
         }
@@ -397,6 +397,7 @@ static class Program {
         }
         return true;
     }
+    static void Mandar(byte[] b) { lock (escrita) { node.StandardInput.BaseStream.Write(b, 0, b.Length); node.StandardInput.BaseStream.Flush(); } }
     static void Ouvir() { // ordens do herupu-pc.js, uma por vez
         string linha;
         while ((linha = node.StandardOutput.ReadLine()) != null) {
@@ -406,7 +407,7 @@ static class Program {
             catch (OperationCanceledException e) { r["erro"] = e.Message; r["parou"] = true; }
             catch (Exception e) { r["erro"] = (e is System.Reflection.TargetInvocationException && e.InnerException != null ? e.InnerException : e).Message; }
             byte[] b = Encoding.UTF8.GetBytes(json.Serialize(r) + "\n");
-            try { node.StandardInput.BaseStream.Write(b, 0, b.Length); node.StandardInput.BaseStream.Flush(); } catch { break; }
+            try { Mandar(b); } catch { break; }
         }
         if (saindo) return;
         Registrar("O herupu-pc.js fechou. Abrindo de novo em 10 segundos.");
@@ -454,9 +455,11 @@ static class Program {
             Win.SetProcessDPIAware(); Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false); json.MaxJsonLength = 40000000;
             ui = new Control(); IntPtr criar = ui.Handle; faixa = new Faixa();
             mEstado = new MenuItem("Ligando..."); mEstado.Enabled = false;
+            mTotal = new MenuItem("Acesso total ao computador...", delegate { try { Mandar(Encoding.UTF8.GetBytes("{\"evento\":\"acesso\"}\n")); } catch { } });
             icone = new NotifyIcon(); icone.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); icone.Text = "HERUPU"; icone.Visible = true;
             icone.ContextMenu = new ContextMenu(new MenuItem[] { mEstado, new MenuItem("-"),
                 new MenuItem("Parar o trabalho agora", delegate { parado = true; }),
+                mTotal,
                 new MenuItem("Abrir o HERUPU", delegate { MostrarTela(); }),
                 new MenuItem("Ver o registro", delegate { try { Process.Start(Path.Combine(PASTA, "registro.txt")); } catch { } }),
                 new MenuItem("Sair (desliga o acesso)", delegate { Sair(); }) });

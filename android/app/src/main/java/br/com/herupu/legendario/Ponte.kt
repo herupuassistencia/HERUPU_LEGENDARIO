@@ -102,7 +102,18 @@ class Ponte(private val act: MainActivity) {
           else -> ac.lerTela()
         })
       }
-      "statusControle" -> fim(JSONObject().put("ligado", Acessibilidade.atual != null))
+      "statusControle" -> fim(JSONObject().put("ligado", Acessibilidade.atual != null).put("ligadoAoServidor", Ligacao.temToken(act)))
+      "ligarAparelho" -> {
+        val ac = Acessibilidade.atual ?: return fim(falha("Ligue primeiro o controle do celular na Acessibilidade."))
+        Thread {
+          val r = try {
+            val pode = ac.ligacao?.piloto?.perguntar("Deixar o HERUPU usar este celular quando você pedir, por aqui ou pelo computador?\n\nEle vai abrir apps, tocar, escrever e rolar. O que estiver na tela vai para a IA na internet.\n\nAntes de enviar, publicar, ligar, comprar ou apagar ele pergunta aqui. Banco, senha e pagamento ele não toca. Aparece sempre um botão PARAR.", "Permitir", "Agora não") == true
+            if (!pode) falha("Tudo bem, não liguei.") else { Ligacao.parear(act, a.optString("codigo")); ac.ligacao?.acordar(); ok("Celular ligado ao HERUPU.") }
+          } catch (e: Exception) { falha(e.message ?: "Não consegui ligar o celular.") }
+          main.post { fim(r) }
+        }.start()
+      }
+      "soltarAparelho" -> { Ligacao.soltar(act); Acessibilidade.atual?.ligacao?.acordar(); fim(ok("O celular não recebe mais ordens do servidor.")) }
       "abrirControle" -> { act.abrirConfig(Settings.ACTION_ACCESSIBILITY_SETTINGS, false); fim(ok()) }
       "homeAssistant" -> Thread { fim(homeAssistant(a)) }.start()
       else -> fim(falha("Recurso \"$m\" ainda não existe no app."))
@@ -135,31 +146,7 @@ class Ponte(private val act: MainActivity) {
 
   // ---------------------------------------------------------------- apps
   private fun norm(t: String) = Normalizer.normalize(t.lowercase().trim(), Normalizer.Form.NFD).replace(Regex("\\p{M}"), "")
-  private val ATALHOS = mapOf(
-    "navegador" to "com.android.chrome", "internet" to "com.android.chrome", "chrome" to "com.android.chrome",
-    "tiktok" to "com.zhiliaoapp.musically", "instagram" to "com.instagram.android", "insta" to "com.instagram.android",
-    "whatsapp" to "com.whatsapp", "zap" to "com.whatsapp", "whatsapp business" to "com.whatsapp.w4b",
-    "youtube" to "com.google.android.youtube", "youtube music" to "com.google.android.apps.youtube.music",
-    "spotify" to "com.spotify.music", "facebook" to "com.facebook.katana", "gmail" to "com.google.android.gm",
-    "maps" to "com.google.android.apps.maps", "mapa" to "com.google.android.apps.maps", "termius" to "com.server.auditor.ssh.client")
-  private val PROIBIDOS = Regex("banco|bank|nubank|itau|bradesco|caixa|santander|inter|picpay|mercado pago|c6|sicoob|sicredi|carteira|wallet")
-
-  fun abrirApp(nomePedido: String): JSONObject {
-    val n = norm(nomePedido).removePrefix("o ").removePrefix("a ")
-    val pm = act.packageManager
-    val lista = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
-    val pacote = ATALHOS[n]?.takeIf { p -> lista.any { it.activityInfo.packageName == p } }
-      ?: lista.firstOrNull { norm(it.loadLabel(pm).toString()) == n }?.activityInfo?.packageName
-      ?: lista.firstOrNull { norm(it.loadLabel(pm).toString()).contains(n) || n.contains(norm(it.loadLabel(pm).toString())) }?.activityInfo?.packageName
-    if (pacote == null) {
-      if (n.contains("navegador") || n.contains("internet")) { act.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return ok("Abri o navegador.").put("app", "navegador") }
-      return falha("Não achei o app \"$nomePedido\" no celular.")
-    }
-    val rotulo = pm.getApplicationLabel(pm.getApplicationInfo(pacote, 0)).toString()
-    if (PROIBIDOS.containsMatchIn(norm(rotulo))) return falha("Apps de banco e pagamento você abre pessoalmente, com a sua biometria.")
-    act.startActivity(pm.getLaunchIntentForPackage(pacote)!!.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    return ok("Abri o $rotulo.").put("app", rotulo)
-  }
+  fun abrirApp(nome: String) = Apps.abrir(act, nome)
 
   private fun instalado(p: String) = try { act.packageManager.getPackageInfo(p, 0); true } catch (e: PackageManager.NameNotFoundException) { false }
   fun tocarMusica(busca: String, app: String): JSONObject {

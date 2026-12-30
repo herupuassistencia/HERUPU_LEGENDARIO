@@ -1,4 +1,4 @@
 <resources>
   <string name="app_name">HERUPU</string>
-  <string name="acessibilidade_desc">Permite que o HERUPU abra apps, toque, escreva, role e leia a tela quando você pedir por voz. Ele nunca confirma pagamentos nem apaga nada sem você pedir claramente.</string>
+  <string name="acessibilidade_desc">Permite que o HERUPU abra apps, toque, escreva, role e leia a tela quando você pedir, por aqui ou pelo computador. O texto da tela vai para a IA na internet. Antes de enviar, publicar, comprar ou apagar, ele pergunta. Em banco, senha e pagamento ele não mexe.</string>
 </resources>

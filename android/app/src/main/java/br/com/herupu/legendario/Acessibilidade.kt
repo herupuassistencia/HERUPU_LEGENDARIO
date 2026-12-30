@@ -14,19 +14,19 @@ import java.text.Normalizer
 class Acessibilidade : AccessibilityService() {
   companion object { @Volatile var atual: Acessibilidade? = null }
 
-  override fun onServiceConnected() { atual = this }
+  @Volatile var ligacao: Ligacao? = null; private set
+  override fun onServiceConnected() { atual = this; ligacao?.fechar(); ligacao = Ligacao(this) }
   override fun onAccessibilityEvent(e: AccessibilityEvent?) {}
   override fun onInterrupt() {}
-  override fun onDestroy() { if (atual == this) atual = null; super.onDestroy() }
+  override fun onDestroy() { ligacao?.fechar(); ligacao = null; if (atual == this) atual = null; super.onDestroy() }
 
   private fun ok(m: String) = JSONObject().put("ok", true).put("mensagem", m)
   private fun falha(m: String) = JSONObject().put("ok", false).put("mensagem", m)
   private fun norm(t: CharSequence?) = Normalizer.normalize((t ?: "").toString().lowercase().trim(), Normalizer.Form.NFD).replace(Regex("\\p{M}"), "")
   private val PERIGOSO = Regex("pagar|pagamento|pix|transfer|comprar|finalizar compra|confirmar compra|excluir|apagar|deletar|desinstalar|remover conta|sacar|emprestimo")
-  private val APP_PROTEGIDO = Regex("bank|banco|nubank|itau|bradesco|caixa|santander|inter|picpay|mercadopago|c6bank|sicoob|sicredi|wallet|paypal")
 
   private fun raiz(): AccessibilityNodeInfo? = rootInActiveWindow
-  private fun protegido(): Boolean = APP_PROTEGIDO.containsMatchIn((raiz()?.packageName ?: "").toString().lowercase())
+  private fun protegido(): Boolean = Apps.protegido(this, (raiz()?.packageName ?: "").toString()) || Apps.siteProtegido(raiz())
 
   private fun todos(n: AccessibilityNodeInfo?, saida: MutableList<AccessibilityNodeInfo> = mutableListOf()): MutableList<AccessibilityNodeInfo> {
     if (n == null) return saida

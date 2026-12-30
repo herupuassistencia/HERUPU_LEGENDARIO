@@ -131,14 +131,14 @@ ao ligar e escolhe sozinho; em Ajustes → Voz dá para ouvir e trocar. A Antoni
 ## HERUPU no PC (Windows)
 Agentes → PC → **Ligar um computador**: baixe o instalador no PC e digite o código (10 minutos, uso único). Precisa do Node.js.
 O PC abre a conexão; nenhuma porta fica aberta. Permissões em `%USERPROFILE%\.herupu-pc\config.json`: "sempre", "perguntar" ou "nunca".
-Rodar comandos sempre pede o Sim na tela do PC. Arquivos só em `HERUPU-Projetos`. Código: `pc.js` (servidor) e `site/pc/herupu-pc.js` (PC).
+Sem o acesso total, rodar comandos sempre pede o Sim na tela do PC e os arquivos ficam só em `HERUPU-Projetos`. Com o **acesso total** (ligado só no PC, menu do ícone), valem todas as pastas e comandos; o que é sério ainda pergunta. Código: `pc.js` (servidor) e `site/pc/herupu-pc.js` (PC).
 
 ## App Android (pasta android/)
 Kotlin puro, abre https://ia.herupusistemas.com.br e entrega ao site a ponte `HerupuNativo`:
 abrir apps, música (Spotify/YouTube Music), alarme, timer, lanterna, volume, Acessibilidade (tocar, escrever, rolar,
 voltar, ler a tela), palavra de chamada em segundo plano e esfera flutuante. Nunca age em apps de banco nem toca em
 pagamento/apagar. Gerar: `cd android && ./gradlew assembleRelease` (SDK Android 35). O APK pronto fica em
-`site/HERUPU-LEGENDARIO.apk` → https://ia.herupusistemas.com.br/HERUPU-LEGENDARIO.apk
+`site/HERUPU.apk` → https://ia.herupusistemas.com.br/HERUPU.apk. O celular vira um aparelho do HERUPU (`Ligacao.kt`) e usa a tela em passos (`Piloto.kt`)
 A chave de assinatura (android/assinatura) precisa ser a mesma em toda versão, senão o Android não atualiza por cima.
 
 ## Piloto automático (posts sozinhos, 3 por dia)

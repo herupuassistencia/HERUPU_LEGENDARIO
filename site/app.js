@@ -646,6 +646,8 @@
       "COMPUTADOR do Aécio: ação simples na hora: {\"tipo\":\"pc\",\"acao\":\"abrir_programa\",\"nome\":\"Word\"}, {\"tipo\":\"pc\",\"acao\":\"abrir_site\",\"url\":\"https://...\"}, " +
       "{\"tipo\":\"pc\",\"acao\":\"volume\",\"valor\":\"aumentar|diminuir|mudo\"}, {\"tipo\":\"pc\",\"acao\":\"midia\",\"valor\":\"tocar|pausar|proxima|anterior\"}, {\"tipo\":\"pc\",\"acao\":\"bloquear\"}. " +
       "Para USAR um programa ou site com mouse e teclado (clicar, escrever, preencher, procurar algo e tocar): {\"tipo\":\"pilotar\",\"pedido\":\"o objetivo completo, com os textos exatos\"}. Na fala, diga que vai fazer, nunca que já fez. " +
+      "ARQUIVOS e pastas do computador (achar, abrir, ler, criar, organizar, mover) e comandos do Windows vão para a equipe: {\"tipo\":\"equipe\",\"pedido\":\"...\"}. " +
+      "CELULAR do Aécio: para usar um aplicativo do celular (abrir, tocar, escrever, procurar): {\"tipo\":\"pilotar\",\"onde\":\"celular\",\"pedido\":\"o objetivo completo\"}. " + (NAT ? "Ele está falando pelo CELULAR agora: sem dizer onde, é no celular. " : "Sem dizer onde, é no computador. ") +
       "{\"tipo\":\"lembrar\",\"texto\":\"...\"} guarda um fato quando ele pedir para você lembrar de algo. " +
       "{\"tipo\":\"lembrete\",\"texto\":\"...\",\"quando\":\"AAAA-MM-DDTHH:MM\"} cria lembrete com dia e hora. " +
       (NAT ? "No app Android também: {\"tipo\":\"abrir_app\",\"nome\":\"YouTube\"}, {\"tipo\":\"alarme\",\"hora\":7,\"minuto\":30,\"mensagem\":\"...\"}, " +
@@ -653,7 +655,7 @@
         "{\"tipo\":\"musica\",\"busca\":\"Linkin Park\",\"app\":\"spotify ou youtube\"} (abre e toca música), " +
         "{\"tipo\":\"volume\",\"acao\":\"aumentar|diminuir|mudo\"}, {\"tipo\":\"navegar\",\"acao\":\"voltar|inicio|recentes|notificacoes\"}, " +
         "{\"tipo\":\"tocar\",\"nome\":\"texto do botão na tela\"}, {\"tipo\":\"escrever\",\"texto\":\"...\"}, {\"tipo\":\"rolar\",\"direcao\":\"baixo|cima\"}, " +
-        "{\"tipo\":\"ler_tela\"}. Você controla o celular do Aécio com permissão dele: abra apps, toque e escreva quando ele pedir. " +
+        "{\"tipo\":\"ler_tela\"}. Essas são ações soltas; quando precisar de mais de um passo, use pilotar no celular. Você controla o celular do Aécio com permissão dele: abra apps, toque e escreva quando ele pedir. " +
         "NUNCA toque em confirmar pagamento, transferir, Pix, comprar ou apagar sem ele ter pedido exatamente isso. " : "") +
       "Nunca invente números de telefone: se faltar, pergunte. As ações só ABREM o app certo; o usuário confirma o envio ou a ligação. " +
       "Data e hora agora: " + new Date().toLocaleString("pt-BR") + ".";
@@ -739,8 +741,8 @@
         .catch(function (e) { adicionarMensagem("ia", "No computador: " + e.message); mudarEstado("falando"); return falar("Não deu certo no computador. " + e.message); });
     }
     if (ac.tipo === "pilotar") {
-      return apiAgentes("pedir", { pedido: ac.pedido, pilotar: true }).then(function (j) { pilotoAtivo = true; acompanharEquipe(j.id, Date.now(), 0, true); })
-        .catch(function (e) { adicionarMensagem("ia", "Não consegui usar o computador: " + e.message + "."); });
+      return apiAgentes("pedir", { pedido: ac.pedido, pilotar: true, onde: ac.onde === "celular" ? "celular" : "computador" }).then(function (j) { pilotoAtivo = true; acompanharEquipe(j.id, Date.now(), 0, true); })
+        .catch(function (e) { adicionarMensagem("ia", "Não consegui começar: " + e.message + "."); });
     }
     if (ac.tipo === "complementar") { // mudança no meio do trabalho; se já acabou, vira trabalho novo
       return apiAgentes("complementar", { texto: ac.texto }).then(function (j) {
@@ -1428,10 +1430,7 @@
       $("ajCerebro").textContent = "NVIDIA: " + (c.nvidia ? "chave salva" : "sem chave") + ". Gemini: " + (c.gemini ? "chave salva" : "sem chave") + ". Claude: " + (c.usarClaude ? "ligado para programar" : "desligado") +
         ". Primeiro a responder: " + (c.ordem === "nvidia" && c.nvidia ? "NVIDIA" : "Gemini") + ".";
     }).catch(function (e) { $("ajCerebro").textContent = "Não consegui verificar: " + e.message; });
-    if (NAT) nativo("statusControle").then(function (r) {
-      $("notaControle").textContent = r && r.ligado ? "Controle do celular: ligado." : "Controle do celular: desligado.";
-      $("btnControle").textContent = r && r.ligado ? "ABRIR CONFIGURAÇÃO DE ACESSIBILIDADE" : "LIGAR CONTROLE DO CELULAR";
-    }).catch(function () { /* ok */ });
+    pintarControle();
     $("cfgEsferaFora").checked = !!cfg.esferaFora;
     $("cfgPalmasFundo").checked = !!cfg.palmasFundo;
     $("cfgHaUrl").value = cfg.haUrl || "";
@@ -1451,7 +1450,29 @@
   $("cfgCerebro").addEventListener("change", mostrarBlocos);
   if ($("btnControle")) $("btnControle").addEventListener("click", function () {
     if (!NAT) return;
-    nativo("abrirControle").then(function () { aviso("Na lista, toque em HERUPU e ligue. Depois volte."); }).catch(function () { /* ok */ });
+    nativo("statusControle").then(function (r) {
+      if (r.ligado && r.ligadoAoServidor) return nativo("soltarAparelho").then(function (x) { aviso(x.mensagem); pintarControle(); });
+      if (r.ligado) return ligarCelular();
+      querLigar = true;
+      return nativo("abrirControle").then(function () { aviso("Na lista, toque em HERUPU e ligue. Depois volte aqui."); });
+    }).catch(function (e) { aviso(e.message); });
+  });
+  // controle do celular: 1) Acessibilidade ligada no Android; 2) o próprio celular pergunta e se liga ao servidor
+  var querLigar = false;
+  function pintarControle() {
+    if (!NAT) return;
+    nativo("statusControle").then(function (r) {
+      $("notaControle").textContent = !r.ligado ? "Desligado. O Android vai pedir para ligar o HERUPU na lista de Acessibilidade." : r.ligadoAoServidor ? "Ligado. Ele obedece por aqui e pelo computador." : "Falta um passo: toque no botão para o celular receber os pedidos.";
+      $("btnControle").textContent = r.ligado && r.ligadoAoServidor ? "DESLIGAR CONTROLE DO CELULAR" : "LIGAR CONTROLE DO CELULAR";
+    }).catch(function () { /* app antigo */ });
+  }
+  function ligarCelular() {
+    if (!senhaPainel()) { aviso("Entre primeiro com a senha na tela Agentes."); abrirPainel("agentes.html"); return Promise.resolve(); }
+    return apiChamar("/api/pc/codigo").then(function (j) { return nativo("ligarAparelho", { codigo: j.codigo }); }).then(function (r) { querLigar = false; aviso(r.mensagem); pintarControle(); });
+  }
+  if (NAT && NAT.addListener) NAT.addListener("resume", function () {
+    if (!querLigar) return;
+    setTimeout(function () { nativo("statusControle").then(function (r) { if (r.ligado && !r.ligadoAoServidor && querLigar) return ligarCelular(); }).catch(function (e) { aviso(e.message); }); }, 800);
   });
   $("cfgSensibilidade").addEventListener("input", function () { $("saidaSensibilidade").textContent = this.value; });
   $("salvarAjustes").addEventListener("click", function () {
