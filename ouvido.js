@@ -24,5 +24,5 @@ module.exports = function criarOuvido({ autorizado, enviarJson, PYTHON = process
     });
     return true;
   }
-  return { rotear, pronto: () => Boolean(aux.info()) };
+  return { rotear, transcrever: async (pcm) => (await aux.pedir({ pcm: pcm.toString("base64") })).texto, pronto: () => Boolean(aux.info()) };
 };

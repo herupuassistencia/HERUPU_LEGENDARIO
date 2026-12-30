@@ -23,9 +23,9 @@ const AGENTES = {
   pesquisa: { nome: "Pesquisador", funcao: "busca notícias, fatos e clima e entrega um resumo com as fontes",
     guia: "Use as ferramentas antes de afirmar algo que muda com o tempo. Cite a fonte de cada dado. Se não achar, diga que não achou.",
     ferramentas: ["noticias", "enciclopedia", "clima", "conhecimento"] },
-  secretario: { nome: "Secretário", funcao: "organiza o dia, cria e consulta lembretes, guarda e lembra informações, escreve mensagens e textos",
+  secretario: { nome: "Secretário", funcao: "diz como está o atendimento dos clientes no WhatsApp, organiza o dia, cria e consulta lembretes, guarda e lembra informações, escreve mensagens e textos",
     guia: "Seja prático. Só crie lembrete quando houver dia e hora claros; se faltar, pergunte na resposta.",
-    ferramentas: ["criar_lembrete", "ver_lembretes", "guardar_memoria", "conhecimento"] },
+    ferramentas: ["ver_atendimento", "criar_lembrete", "ver_lembretes", "guardar_memoria", "conhecimento"] },
   solar: { nome: "Energia Solar", funcao: "vendas, dúvidas e orçamento de energia solar em Macapá e no Amapá",
     guia: "Entenda a necessidade antes de propor. Economia sempre honesta: existe taxa mínima, Fio B e iluminação pública na CEA Equatorial; nunca prometa conta zerada. Interior tem preço diferenciado. Sem preço cadastrado no conhecimento, diga que precisa da conta de luz para calcular.",
     ferramentas: ["conhecimento", "clima", "noticias"] },
@@ -63,6 +63,7 @@ const FERRAMENTAS = {
   rascunho_post: '{"nome":"rascunho_post","args":{"tema":"...","redes":["instagram"]}} cria um RASCUNHO no painel de marketing',
   criar_camisa: `{"nome":"criar_camisa","args":{"cor":"${camisas.CORES.join("|")}","cor_principal":"#ffffff","cor_destaque":"#e9b949","frente":{"simbolo":"${camisas.SIMBOLOS.join("|")} ou vazio","titulo":"até 25 letras","destaque":"complemento manuscrito, opcional","apoio":"frase menor, opcional","referencia":"João 3:16, opcional","fonte":"${camisas.FONTES.join("|")}","tamanho":"peito|grande"},"costas":{igual à frente}}} desenha o mockup; lado sem estampa fica {}. Para usar a imagem que ele mandou: {"usar_foto":true} no lado`,
   criar_pagina: '{"nome":"criar_pagina","args":{"titulo":"...","descricao":"público, objetivo, seções, textos e chamada; curto"}} cria uma landing page pronta e entrega o link de prévia',
+  ver_atendimento: '{"nome":"ver_atendimento","args":{}} situação dos clientes no WhatsApp: quem espera resposta, quem está pronto para fechar e os horários marcados',
   pilotar: '{"nome":"pilotar","args":{"objetivo":"tudo o que fazer no computador, com os textos exatos"}} usa mouse e teclado no PC até terminar',
   pc: '{"nome":"pc","args":{"acao":"abrir_programa","nome":"Calculadora"}} ações: abrir_programa (nome), abrir_site (url), volume (valor: aumentar, diminuir, mudo), midia (valor: tocar, pausar, proxima, anterior), estado, bloquear, avisar (texto)',
   ver_tela: '{"nome":"ver_tela","args":{"pergunta":"..."}} olha a tela do PC (ele autoriza na hora) e responde',
@@ -227,6 +228,8 @@ module.exports = function criarAgentes({ chamarCerebro, cerebros, enviarJson, le
       "Content-Security-Policy": "sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox; default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; form-action 'none'" });
     fs.createReadStream(arq).pipe(res); return true;
   }
+  let resumoAtendimento = null;
+  executar.ver_atendimento = async () => { if (!resumoAtendimento) throw new Error("o atendimento não está ligado"); return resumoAtendimento(); };
   executar.ver_tela = async (a) => {
     const t = await noPc("tela", {});
     const r = await chamarCerebro({
@@ -440,5 +443,5 @@ module.exports = function criarAgentes({ chamarCerebro, cerebros, enviarJson, le
     return [memoriaTexto(), procurar(texto(mensagem, 1000), null, 3).join("\n\n").slice(0, 4000),
       t ? `ÚLTIMO TRABALHO DA EQUIPE\nPedido: ${t.pedido.slice(0, 500)}\nResultado: ${t.resposta.slice(0, 5000)}` : ""].filter(Boolean).join("\n\n");
   }
-  return { rotear, pedir, contexto, guardarImagem, _db: db, _lerQuando: lerQuando, _executar: executar };
+  return { rotear, pedir, contexto, guardarImagem, ligarAtendimento: (f) => { resumoAtendimento = f; }, _db: db, _lerQuando: lerQuando, _executar: executar };
 };

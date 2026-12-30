@@ -210,3 +210,9 @@ Opcional no `.env`: `EDITOR_WHISPER_MODELO=base` (mais rápido, menos preciso), 
 - `piloto.js` (servidor) lê a janela e pede os passos. Quem decide o que pode é o PC: enviar, publicar, comprar, pagar, apagar e instalar sempre perguntam; senha, banco e terminal são recusados.
 - Parar: Esc, mexer o mouse, dizer "pare" ou menu do ícone perto do relógio.
 - Permissões em `%USERPROFILE%\.herupu-pc\config.json`.
+
+## Atendimento no WhatsApp (3 agentes)
+
+- `atendimento.js` + `site/atendimento.html`: Comercial, Negociação e Clientes. Preço só da tabela, total calculado no código, horário só da agenda. Começa em modo "aprovar".
+- Webhook da Meta: `/api/whatsapp` (assinatura conferida com a chave secreta do app). Chaves em `dados/whatsapp.json`, conversas em `dados/atendimento.json`.
+- Não usa a chave de teste da NVIDIA: clientes passam pelo Gemini e pelas IAs de reserva.

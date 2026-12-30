@@ -374,11 +374,14 @@ const pc = require("./pc")({ enviarJson, lerCorpo, autorizado: marketing.autoriz
 const cerebros = require("./cerebros")({ DIR_DADOS, reserva: marketing.chamarCerebro, chaveGemini: () => marketing.chaveGemini() || CHAVE });
 const agentes = require("./agentes")({ chamarCerebro: cerebros.gerar, cerebros, enviarJson, lerCorpo, autorizado: marketing.autorizado, criarRascunho: marketing.criarRascunho, salvarMidia: marketing.salvarMidia, pc, DIR_DADOS });
 const ouvido = require("./ouvido")({ autorizado: marketing.autorizado, enviarJson });
+// clientes: sem a chave de teste da NVIDIA (marketing.chamarCerebro usa só Gemini e as IAs grátis)
+const atendimento = require("./atendimento")({ chamarCerebro: marketing.chamarCerebro, autorizado: marketing.autorizado, enviarJson, lerCorpo, DIR_DADOS, transcrever: ouvido.transcrever, esperaMs: Number(process.env.ATENDIMENTO_ESPERA) || undefined });
+agentes.ligarAtendimento(atendimento.resumo);
 const conversa = require("./conversa")({ cerebros, contexto: agentes.contexto, autorizado: marketing.autorizado, enviarJson, lerCorpo, aoReceberImagem: agentes.guardarImagem });
 
 const servidor = http.createServer((req, res) => {
   const url = (req.url || "").split("?")[0];
-  if (marketing.rotear(req, res, url) || pc.rotear(req, res, url) || agentes.rotear(req, res, url) || conversa.rotear(req, res, url) || ouvido.rotear(req, res, url)) return;
+  if (marketing.rotear(req, res, url) || pc.rotear(req, res, url) || agentes.rotear(req, res, url) || conversa.rotear(req, res, url) || ouvido.rotear(req, res, url) || atendimento.rotear(req, res, url)) return;
   if (req.method === "GET" && url === "/saude") return enviarJson(res, 200, { ok: true, chave: Boolean(CHAVE), voz: vozPropria.pronta() || Boolean(MsEdgeTTS), vozPropria: vozPropria.estado(), ouvido: ouvido.pronto() });
   if (req.method === "POST" && url === "/api/chat") return rotaChat(req, res).catch(() => enviarJson(res, 500, { erro: "falha" }));
   if (req.method === "POST" && url === "/api/token") return rotaToken(req, res).catch(() => enviarJson(res, 500, { erro: "falha" }));

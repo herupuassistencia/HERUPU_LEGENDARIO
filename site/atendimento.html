@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>HERUPU · Atendimento</title>
+<meta name="theme-color" content="#030a14">
+<meta name="robots" content="noindex">
+<link rel="icon" href="icone.svg" type="image/svg+xml">
+<link rel="stylesheet" href="estilo.css">
+<style>
+  .tela { max-width: 1120px; }
+  [hidden] { display: none !important; }
+  input[type=text], input[type=password], input[type=number], textarea, select { width: 100%; }
+  .campo { display: block; margin: 12px 0 6px; font-size: 14px; }
+  .time { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .func { display: flex; gap: 12px; align-items: center; padding: 12px; border: 1px solid var(--borda); border-radius: 16px; background: var(--painel); min-width: 0; }
+  .func svg { width: 46px; height: 46px; flex: none; }
+  .func strong { display: block; }
+  .func span { display: block; font-size: 12.5px; color: var(--suave); }
+  .func[data-vivo=sim] { border-color: var(--verde-borda); }
+  .func[data-vivo=sim] span { color: var(--verde); }
+  .func[data-vivo=sim] svg { animation: pulo .7s ease-in-out infinite alternate; }
+  @keyframes pulo { to { transform: translateY(-4px); } }
+  @media (prefers-reduced-motion: reduce) { .func svg { animation: none !important; } }
+  .abas { grid-template-columns: repeat(4, 1fr); }
+  .abas button { font-size: 11px; }
+  .duas { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 12px; align-items: start; }
+  .filtros { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .filtros button { min-height: 36px; padding: 0 12px; font-size: 12.5px; border: 1px solid var(--borda); border-radius: 999px; background: none; cursor: pointer; color: var(--suave); }
+  .filtros button[aria-pressed=true] { background: var(--azul); color: #fff; border-color: var(--azul); }
+  .linha { display: block; width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid var(--borda); padding: 12px 6px; cursor: pointer; }
+  .linha:first-child { border-top: 0; }
+  .linha[aria-current=true] { background: rgba(52, 134, 255, .14); border-radius: 10px; }
+  .linha .t { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; }
+  .linha .t time { font-weight: 400; font-size: 12px; color: var(--suave); white-space: nowrap; }
+  .linha .p { color: var(--suave); font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 2px 0 6px; }
+  .tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 6px; margin-right: 5px; background: rgba(90, 151, 255, .2); color: #a9c8ff; }
+  .tag[data-t=pronto] { background: rgba(57, 255, 136, .16); color: var(--verde); }
+  .tag[data-t=curioso] { background: rgba(255, 205, 80, .16); color: #ffd35c; }
+  .tag[data-t=precisa] { background: rgba(255, 110, 110, .18); color: #ff9c9c; }
+  .chat { display: flex; flex-direction: column; gap: 8px; max-height: 52vh; overflow: auto; padding: 4px 2px; }
+  .b { max-width: 82%; padding: 9px 12px; border-radius: 14px; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--painel-2); align-self: flex-start; }
+  .b[data-de=herupu], .b[data-de=aecio] { align-self: flex-end; background: #0d4a38; }
+  .b[data-de=aecio] { background: #173f7d; }
+  .b small { display: block; font-size: 11px; color: var(--suave); margin-top: 3px; }
+  .b img, .rasc img { display: block; width: 100%; max-width: 320px; border-radius: 10px; margin-top: 8px; }
+  .rasc { border: 1px solid var(--verde-borda); border-radius: 14px; padding: 12px; margin-top: 12px; }
+  .rasc[data-alerta=sim] { border-color: #ff8f8f; }
+  .fila { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .fila .botao { flex: 1 1 auto; }
+  .precisa { color: #ffb4b4; margin: 8px 0; }
+  .apagar { background: none; border: 0; color: var(--suave); text-decoration: underline; cursor: pointer; min-height: 40px; padding: 0; }
+  .preco { display: flex; justify-content: space-between; gap: 10px; align-items: center; border-top: 1px solid var(--borda); padding: 10px 0; }
+  .dias { display: flex; flex-wrap: wrap; gap: 12px; }
+  .tres { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  code { font-family: var(--mono); overflow-wrap: anywhere; user-select: all; }
+  .painel > .botao, .painel form > .botao { margin-top: 12px; width: 100%; }
+  @media (max-width: 760px) {
+    .duas { grid-template-columns: minmax(0, 1fr); }
+    .duas[data-aberta=sim] .lado { display: none; } .duas[data-aberta=nao] .conversa { display: none; }
+    .func { flex-direction: column; text-align: center; padding: 10px 6px; gap: 6px; } .func strong { font-size: 14px; }
+  }
+  @media (min-width: 761px) { #voltar { display: none; } }
+</style>
+</head>
+<body>
+<div class="tela">
+  <header class="topo">
+    <div class="marca"><span class="marca-nome">HERUPU</span><span class="marca-sub">atendimento</span></div>
+    <span class="estado" id="ligacao">…</span><a class="estado" href="./">‹ Assistente</a>
+  </header>
+  <p class="aviso" id="aviso" role="status" hidden></p>
+  <main id="login" hidden><section class="painel"><h1 class="titulo-secao">ENTRAR</h1><p class="nota">É a mesma senha da tela Agentes.</p>
+    <form id="formLogin"><label class="campo" for="senha">Senha</label><input id="senha" type="password" autocomplete="current-password"><button class="botao principal" type="submit">ENTRAR</button></form></section></main>
+
+  <div id="painel" hidden>
+    <section class="time" id="time" aria-label="Seus funcionários"></section><br>
+    <div class="abas" role="tablist">
+      <button type="button" role="tab" data-aba="conversas" aria-selected="true">CONVERSAS</button>
+      <button type="button" role="tab" data-aba="precos" aria-selected="false">PREÇOS</button>
+      <button type="button" role="tab" data-aba="agenda" aria-selected="false">AGENDA</button>
+      <button type="button" role="tab" data-aba="ajustes" aria-selected="false">AJUSTES</button>
+    </div><br>
+    <main data-vista="conversas" class="duas" id="duas" data-aberta="nao">
+      <section class="painel lado"><div class="filtros" id="filtros"></div><div id="lista"></div></section>
+      <section class="painel conversa" id="conversa"><p class="nota">Escolha uma conversa. Para experimentar, vá em Ajustes e fale com eles como se fosse um cliente.</p></section>
+    </main>
+    <main data-vista="precos" hidden><section class="painel"><h2 class="titulo-secao">TABELA DE PREÇOS</h2>
+      <p class="nota">Eles só passam valores que estão aqui. Fora da tabela, chamam você.</p>
+      <form id="formPreco"><label class="campo" for="pNome">Serviço</label><input id="pNome" type="text" maxlength="100" placeholder="Ex.: Instalação de câmera, por unidade">
+        <label class="campo" for="pPreco">Preço</label><input id="pPreco" type="text" inputmode="decimal" placeholder="Ex.: 180,00">
+        <label class="campo" for="pInclui">O que está incluído</label><input id="pInclui" type="text" maxlength="200"><button class="botao principal" type="submit">SALVAR PREÇO</button></form><br><div id="precos"></div></section></main>
+    <main data-vista="agenda" hidden><section class="painel"><h2 class="titulo-secao">HORÁRIOS MARCADOS</h2><div id="agenda"></div></section><br>
+      <section class="painel"><h2 class="titulo-secao">QUANDO VOCÊ ATENDE</h2><form id="formAgenda"><div class="dias" id="dias"></div>
+        <div class="tres"><div><label class="campo" for="aIni">Das (hora)</label><input id="aIni" type="number" min="0" max="23"></div><div><label class="campo" for="aFim">Até (hora)</label><input id="aFim" type="number" min="1" max="24"></div><div><label class="campo" for="aDur">Horas por serviço</label><input id="aDur" type="number" min="1" max="12"></div></div>
+        <button class="botao" type="submit">SALVAR HORÁRIOS</button></form></section></main>
+    <main data-vista="ajustes" hidden>
+      <section class="painel"><h2 class="titulo-secao">COMO ELES TRABALHAM</h2><form id="formModo"><label class="campo" for="modo">Modo</label>
+        <select id="modo"><option value="aprovar">Preparam a resposta e você aprova</option><option value="automatico">Respondem sozinhos (dúvida e valor estranho ainda vêm para você)</option><option value="desligado">Desligados</option></select>
+        <label class="campo" for="regras">Suas regras</label><textarea id="regras" rows="5" maxlength="3000" placeholder="Ex.: No interior o deslocamento é cobrado à parte. Não atendemos aos domingos."></textarea><button class="botao" type="submit">SALVAR</button></form></section><br>
+      <section class="painel"><h2 class="titulo-secao">EXPERIMENTAR COMO CLIENTE</h2><p class="nota">Não sai do HERUPU e não usa o WhatsApp.</p>
+        <form id="formTeste"><label class="campo" for="teste">Mensagem do cliente</label><input id="teste" type="text" maxlength="1000" placeholder="Quanto fica para instalar 4 câmeras?"><button class="botao principal" type="submit">MANDAR COMO CLIENTE</button></form></section><br>
+      <section class="painel"><h2 class="titulo-secao">LIGAR O WHATSAPP</h2><p class="nota" id="zapEstado"></p>
+        <p class="nota">Endereço de retorno (webhook), para colar na Meta:<br><code id="zapUrl"></code></p><p class="nota">Token de verificação:<br><code id="zapVer"></code></p>
+        <form id="formZap" autocomplete="off"><label class="campo" for="zFone">Identificador do número (Phone number ID)</label><input id="zFone" type="text" inputmode="numeric">
+          <label class="campo" for="zSeg">Chave secreta do app</label><input id="zSeg" type="password" autocomplete="off"><label class="campo" for="zTok">Token permanente do WhatsApp</label><input id="zTok" type="password" autocomplete="off">
+          <button class="botao" type="submit">SALVAR E TESTAR</button></form></section>
+    </main>
+  </div>
+</div>
+<script src="atendimento.js"></script>
+</body>
+</html>
