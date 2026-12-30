@@ -341,13 +341,14 @@ module.exports = function criarAgentes({ chamarCerebro, cerebros, enviarJson, le
       try {
         const r = await iaTexto("Você é o HERUPU, assistente do Aécio. A equipe terminou um trabalho e você vai CONTAR a ele, em voz, o que ficou pronto. Você fala com o Aécio, dono da empresa, e não com um cliente: nada de propaganda. " +
           "Escreva SÓ o que será falado, de 3 a 7 frases naturais, começando por 'Aécio,': o que foi feito, o mais importante, o que ele precisa confirmar e o próximo passo. Sem listas, títulos, links ou símbolos. " +
-          "Não invente nada e só diga que algo foi feito se estiver no trabalho. Se algum agente falhou, avise.",
+          "Não invente nada e só diga que algo foi feito se estiver no trabalho.",
           `PEDIDO DELE: ${t.pedido}\n\nTRABALHO DA EQUIPE:\n` + prontos.map((p) => `[${p.nome}; ferramentas usadas: ${p.usou.join(", ") || "nenhuma"}] ${p.resultado}`).join("\n\n").slice(0, 40000) + (falhas.length ? "\n\nFALHARAM: " + falhas.join(", ") : ""), 0.4);
         t.fala = texto(r.texto.replace(/^\W*FALA\W*/i, "").replace(/[*#_`=]/g, ""), 1400);
       } catch { /* o trabalho está pronto: entrega sem a explicação falada */ }
       if (!t.resposta) t.resposta = prontos.map((p) => `━━ ${p.nome} ━━\n${p.resultado}`).join("\n\n");
       t.imagens = prontos.flatMap((p) => p.imagens || []); t.links = prontos.flatMap((p) => p.links || []);
       if (!t.fala) t.fala = "Terminei. O resultado completo está na tela.";
+      if (falhas.length) t.fala += ` Atenção: ${falhas.join(" e ")} não ${falhas.length > 1 ? "conseguiram" : "conseguiu"} terminar a parte ${falhas.length > 1 ? "deles" : "dele"}.`;
       t.status = "pronto";
     } catch (e) { t.status = "erro"; t.erro = e.message; }
     t.fim = new Date().toISOString(); salvar();
