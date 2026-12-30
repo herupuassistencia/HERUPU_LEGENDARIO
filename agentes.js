@@ -207,9 +207,11 @@ module.exports = function criarAgentes({ chamarCerebro, cerebros, enviarJson, le
   };
   const DIR_PAGINAS = path.join(DIR_DADOS, "paginas");
   executar.criar_pagina = async (a, _agente, passo) => {
+    if (passo.links && passo.links.length) throw new Error("a página já foi criada neste trabalho; não crie outra");
     const titulo = texto(a.titulo, 100), descricao = texto(emTexto(a.descricao), 4000);
     if (!titulo || !descricao) throw new Error("Faltou o título ou a descrição da página.");
     const r = await iaTexto("Você cria páginas de venda (landing pages) bonitas, modernas e que funcionam no celular. Responda SÓ com o HTML completo, de <!doctype html> até </html>, com CSS e JavaScript no próprio arquivo, sem bibliotecas, fontes ou imagens de fora: use formas em CSS ou SVG simples. " +
+      "Cores da marca: fundo branco, azul #0d3b8f, verde #25c56a nos botões, texto #0b1c33; todo link e texto com bom contraste. " +
       "Textos em português, curtos e honestos: não invente preço, prazo, número de clientes nem depoimento. No solar, nunca prometa conta zerada. O formulário não envia para servidor: monta a mensagem e abre https://wa.me/5596984153280?text=... com window.open. Seja enxuto: até 350 linhas.",
       `TÍTULO: ${titulo}\nPEDIDO: ${descricao}\n\nEMPRESA:\n${procurar(titulo + " " + descricao, null, 3).join("\n\n") || "HERUPU, Macapá, Amapá"}`, 0.6, { programar: true });
     const m = r.texto.match(/<!doctype html[\s\S]*<\/html>/i);
@@ -274,6 +276,21 @@ module.exports = function criarAgentes({ chamarCerebro, cerebros, enviarJson, le
     return passos.length ? passos : [{ agente: "secretario", nome: AGENTES.secretario.nome, tarefa: pedido, status: "fila", usou: [], resultado: "" }];
   }
 
+  // A IA às vezes inventa endereço ("site no ar em ..."). Só passa link que veio do pedido, do conhecimento ou de uma ferramenta.
+  function semLinkInventado(t, fontes) {
+    const conhecidos = sem(fontes);
+    return String(t).replace(/\[([^\]]*)\]\((https?:[^)\s]+)\)/g, "$1 $2").replace(/`?\b(?:https?:\/\/|www\.)[^\s)`"'<>\]]+`?|`?\b[\w-]+(?:\.[\w-]+)*\.(?:vercel\.app|netlify\.app|github\.io|com\.br|com|app)\b(?:\/[^\s)`"'<>\]]*)?`?/gi, (u) => {
+      const limpoU = sem(u.replace(/`/g, "").replace(/[.,;:]+$/, "")).replace(/^https?:\/\/|^www\./g, "").replace(/\/$/, "");
+      return conhecidos.includes(limpoU) || /(^|\.)herupusistemas\.com\.br/.test(limpoU.split("/")[0]) || /^(registro\.br|wa\.me|canva\.com|google\.com|instagram\.com|facebook\.com|youtube\.com|tiktok\.com)$/.test(limpoU) ? u : "[link não confirmado, removido]";
+    });
+  }
+  // o que aconteceu de fato, contado pelas ferramentas que funcionaram, e não pela IA
+  function fatos(passos) {
+    const n = (f) => passos.reduce((x, p) => x + p.usou.filter((u) => u === f).length, 0), l = [], dizer = (q, um, varios) => { if (q) l.push(q === 1 ? um : q + " " + varios); };
+    dizer(passos.reduce((x, p) => x + (p.links || []).length, 0), "uma prévia de página", "prévias de página"); dizer(n("rascunho_post"), "um rascunho de post", "rascunhos de post");
+    dizer(n("criar_lembrete"), "um lembrete", "lembretes"); dizer(n("criar_camisa"), "uma camisa", "camisas"); dizer(n("escrever_arquivo"), "um arquivo no computador", "arquivos no computador");
+    return l.join(", ").replace(/, ([^,]*)$/, " e $1");
+  }
   async function trabalhar(passo, pedido, anteriores) {
     const a = AGENTES[passo.agente];
     const sistema = `Você é o agente ${a.nome} da HERUPU. Função: ${a.funcao}. ${a.guia}\n` +
@@ -282,6 +299,7 @@ module.exports = function criarAgentes({ chamarCerebro, cerebros, enviarJson, le
       "Ferramentas:\n" + a.ferramentas.map((f) => "- " + FERRAMENTAS[f]).join("\n") +
       '\nPara usar uma ferramenta, responda SÓ com JSON: {"ferramenta":{"nome":"...","args":{}}}. ' +
       "Quando terminar, responda SÓ com o trabalho pronto, em texto normal, sem JSON: completo, para usar de verdade, e não uma descrição do que você faria. " +
+      "Você só fez o que uma ferramenta confirmou. Nunca diga que algo está no ar, publicado, enviado, agendado, contratado ou conectado, nem escreva endereço de site que não veio de uma ferramenta. " +
       "Se faltar um dado, siga com uma suposição razoável, marque como [confirmar] e continue. Se uma ferramenta falhar, faça a parte que dá sem ela e avise.";
     const base = `Agora: ${agoraBR()}\nPEDIDO ORIGINAL: ${pedido}\nSUA TAREFA: ${passo.tarefa}\n` +
       `\nMEMÓRIA SOBRE O AÉCIO:\n${memoriaTexto() || "(vazia)"}\n\nCONHECIMENTO DA EMPRESA:\n${procurar(pedido + " " + passo.tarefa, passo.agente, 3).join("\n\n") || "(nada sobre isso)"}\n` +
@@ -314,11 +332,11 @@ module.exports = function criarAgentes({ chamarCerebro, cerebros, enviarJson, le
       }
       if (f) continue; // última volta e ainda pediu ferramenta
       const r = texto(j.resultado !== undefined ? emTexto(j.resultado) : resp.texto.replace(/^```\w*\n?|```\s*$/g, ""), 14000);
-      if (r) return r + (resp.cortou ? "\n\n[O texto ficou longo e foi cortado aqui. Peça a continuação.]" : "");
+      if (r) return semLinkInventado(r, base + obs) + (resp.cortou ? "\n\n[O texto ficou longo e foi cortado aqui. Peça a continuação.]" : "");
     }
     const r = texto((await iaTexto(sistema.replace(/Ferramentas:[\s\S]*$/, ""), base + "\n\nRESULTADO DAS FERRAMENTAS:\n" + (obs.slice(-24000) || "(nenhum)") + "\n\nEscreva agora o trabalho final em texto normal. Não peça ferramentas.", 0.4)).texto, 14000);
     if (!r || /^\W*\{\s*"ferramenta"/.test(r)) throw new Error("não concluiu o trabalho");
-    return r;
+    return semLinkInventado(r, base + obs);
   }
 
   async function executarTarefa(t) {
@@ -344,12 +362,17 @@ module.exports = function criarAgentes({ chamarCerebro, cerebros, enviarJson, le
       try {
         const r = await iaTexto("Você é o HERUPU, assistente do Aécio. A equipe terminou um trabalho e você vai CONTAR a ele, em voz, o que ficou pronto. Você fala com o Aécio, dono da empresa, e não com um cliente: nada de propaganda. " +
           "Escreva SÓ o que será falado, de 3 a 7 frases naturais, começando por 'Aécio,': o que foi feito, o mais importante, o que ele precisa confirmar e o próximo passo. Sem listas, títulos, links ou símbolos. " +
-          "Não invente nada e só diga que algo foi feito se estiver no trabalho.",
+          "Não invente nada. Nada foi publicado, enviado nem colocado no ar: textos, calendários e planos são propostas prontas para ele usar; páginas são prévias; posts são rascunhos que ele aprova. Não fale endereços de site.",
           `PEDIDO DELE: ${t.pedido}\n\nTRABALHO DA EQUIPE:\n` + prontos.map((p) => `[${p.nome}; ferramentas usadas: ${p.usou.join(", ") || "nenhuma"}] ${p.resultado}`).join("\n\n").slice(0, 40000) + (falhas.length ? "\n\nFALHARAM: " + falhas.join(", ") : ""), 0.4);
-        t.fala = texto(r.texto.replace(/^\W*FALA\W*/i, "").replace(/[*#_`=]/g, ""), 1400);
+        // frase com endereço ou dizendo que já está no ar/publicado sai: não aconteceu
+        t.fala = texto((r.texto.replace(/^\W*FALA\W*/i, "").replace(/[*#_`=]/g, "").match(/[^.!?\n]+(?:\.(?=\S)[^.!?\n]+)*[.!?]*\s*/g) || []).filter((f) => !/https?:|www\.|\.(app|com|br|io)\b|\b(est[aá]|j[aá]|ficou|foi|foram)\b[^.]{0,40}\b(no ar|publicad\w*|enviad\w*|em produ[cç][aã]o)\b/i.test(f) || /\bn[aã]o\b/i.test(f)).join(""), 1300);
       } catch { /* o trabalho está pronto: entrega sem a explicação falada */ }
       if (!t.resposta) t.resposta = prontos.map((p) => `━━ ${p.nome} ━━\n${p.resultado}`).join("\n\n");
       t.imagens = prontos.flatMap((p) => p.imagens || []); t.links = prontos.flatMap((p) => p.links || []);
+      const feito = fatos(prontos);
+      const mexeu = prontos.some((p) => p.usou.some((u) => /^(pilotar|pc|executar)$/.test(u))); // no computador ele pode ter feito mais do que rascunho
+      t.resposta = `FEITO DE VERDADE: ${feito || (mexeu ? "ação no computador" : "textos e planos prontos para você usar")}.${mexeu ? "" : " Nada foi publicado nem enviado."}\n\n` + t.resposta;
+      if (t.fala && feito) t.fala += ` De concreto, deixei ${feito}${mexeu ? "" : ", e nada foi publicado"}.`;
       if (!t.fala) t.fala = "Terminei. O resultado completo está na tela.";
       if (falhas.length) t.fala += ` Atenção: ${falhas.join(" e ")} não ${falhas.length > 1 ? "conseguiram" : "conseguiu"} terminar a parte ${falhas.length > 1 ? "deles" : "dele"}.`;
       t.status = "pronto";
