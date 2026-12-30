@@ -251,7 +251,7 @@ async function cumprir(ordem, c, perguntar = confirmar) {
 
 async function postar(c, rota, corpo, limite) {
   const r = await fetch(c.servidor.replace(/\/+$/, "") + "/api/pc/" + rota, {
-    method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + c.token }, body: JSON.stringify(corpo || {}), signal: AbortSignal.timeout(limite || 45000) });
+    method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + c.token, "X-Herupu-Janela": JANELA ? "1" : "0" }, body: JSON.stringify(corpo || {}), signal: AbortSignal.timeout(limite || 45000) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(new Error(j.erro || "servidor respondeu " + r.status), { status: r.status });
   return j;

@@ -29,7 +29,8 @@ module.exports = function criarPc({ enviarJson, lerCorpo, autorizado, DIR_DADOS,
   const visto = new Map();     // id do PC -> última conexão
 
   const ligado = (p) => Date.now() - (visto.get(p.id) || 0) < esperaMs + 20000 || [...pendentes.values()].some((d) => d.pc === p.id && d.entregue);
-  const publico = () => pcs.map((p) => ({ id: p.id, nome: p.nome, ligado: ligado(p), desde: p.em }));
+  const comJanela = new Set(); // PCs com o programa HERUPU aberto (a aba do navegador não disputa a conversa)
+  const publico = () => pcs.map((p) => ({ id: p.id, nome: p.nome, ligado: ligado(p), janela: comJanela.has(p.id), desde: p.em }));
   const escolher = (id) => (id ? pcs.find((p) => p.id === id) : pcs.find(ligado) || pcs[0]);
 
   function comando(tipo, args, pcId, limiteMs = 150000) {
@@ -83,7 +84,7 @@ module.exports = function criarPc({ enviarJson, lerCorpo, autorizado, DIR_DADOS,
     if (rota === "esperar" || rota === "resultado") {
       const p = pcDoToken(req);
       if (!p) return enviarJson(res, 401, { erro: "Este computador não está mais autorizado. Ligue de novo pela tela Agentes." });
-      visto.set(p.id, Date.now());
+      visto.set(p.id, Date.now()); if (req.headers["x-herupu-janela"] === "1") comJanela.add(p.id); else comJanela.delete(p.id);
       if (rota === "resultado") {
         const c = JSON.parse((await lerCorpo(req, 12 * 1024 * 1024)) || "{}");
         const d = pendentes.get(String(c.id || ""));

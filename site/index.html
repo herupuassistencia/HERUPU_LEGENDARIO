@@ -239,8 +239,12 @@
     </form>
   </main>
 
+  <!-- ============================================================ AGENTES, ATENDIMENTO E MARKETING (a conversa continua por trás) -->
+  <main class="vista" id="vista-painel" hidden><iframe id="quadro" title="Painel do HERUPU" allow="microphone; camera; clipboard-write; autoplay"></iframe></main>
+
   <button class="esfera-flutuante" id="esferaFlutuante" type="button" data-estado="parado" aria-label="HERUPU: parado. Toque para voltar ao assistente" hidden>
-    <span class="esfera-bola" aria-hidden="true"></span>
+    <canvas id="esferaMini" width="184" height="184" aria-hidden="true"></canvas>
+    <span class="esfera-fala" id="esferaFala"></span>
   </button>
 
   <nav class="navegacao" aria-label="Seções">
@@ -256,11 +260,11 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Zm8.4 4.6-1.8-.5a6.8 6.8 0 0 0-.6-1.5l.9-1.6a.6.6 0 0 0-.1-.7l-1.6-1.6a.6.6 0 0 0-.7-.1l-1.6.9c-.5-.3-1-.5-1.5-.6l-.5-1.8a.6.6 0 0 0-.6-.4h-2.2a.6.6 0 0 0-.6.4l-.5 1.8c-.5.1-1 .3-1.5.6l-1.6-.9a.6.6 0 0 0-.7.1L4.6 8.8a.6.6 0 0 0-.1.7l.9 1.6c-.3.5-.5 1-.6 1.5l-1.8.5a.6.6 0 0 0-.4.6v2.2c0 .3.2.5.4.6l1.8.5c.1.5.3 1 .6 1.5l-.9 1.6a.6.6 0 0 0 .1.7l1.6 1.6c.2.2.5.2.7.1l1.6-.9c.5.3 1 .5 1.5.6l.5 1.8c.1.3.3.4.6.4h2.2c.3 0 .5-.2.6-.4l.5-1.8c.5-.1 1-.3 1.5-.6l1.6.9c.2.1.5.1.7-.1l1.6-1.6a.6.6 0 0 0 .1-.7l-.9-1.6c.3-.5.5-1 .6-1.5l1.8-.5a.6.6 0 0 0 .4-.6v-2.2a.6.6 0 0 0-.4-.6Z" fill="currentColor"/></svg>
       <span>Ajustes</span>
     </button>
-    <a href="agentes.html" class="nav-link">
+    <a href="agentes.html" class="nav-link" data-painel="agentes.html">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="3.2" fill="currentColor"/><circle cx="5.5" cy="10" r="2.2" fill="currentColor"/><circle cx="18.5" cy="10" r="2.2" fill="currentColor"/><path d="M6.5 19a5.5 5.5 0 0 1 11 0ZM1.8 17.5a4 4 0 0 1 5-3.7 7 7 0 0 0-2 3.7Zm20.4 0a4 4 0 0 0-5-3.7 7 7 0 0 1 2 3.7Z" fill="currentColor"/></svg>
       <span>Agentes</span>
     </a>
-    <a href="marketing.html" class="nav-link">
+    <a href="marketing.html" class="nav-link" data-painel="marketing.html">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4a1 1 0 0 0 1 1h2l5 4V5L7 9H5a1 1 0 0 0-1 1Zm12.5-3.5-1.1 1.1a6 6 0 0 1 0 8.8l1.1 1.1a7.5 7.5 0 0 0 0-11Zm-2.2 2.2-1.1 1.1a2.9 2.9 0 0 1 0 4.4l1.1 1.1a4.4 4.4 0 0 0 0-6.6Z" fill="currentColor"/></svg>
       <span>Marketing</span>
     </a>

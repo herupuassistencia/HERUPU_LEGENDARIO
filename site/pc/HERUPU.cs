@@ -12,8 +12,12 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Web.Script.Serialization;
+using System.Threading.Tasks;
 using System.Windows.Automation;
 using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+[assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 
 static class Win {
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
@@ -247,9 +251,84 @@ class Pergunta : Form { // Sim/Não com tempo; fechar ou esperar demais = Não
     }
 }
 
+// A janela do HERUPU: a mesma tela do servidor, em programa próprio. Só o endereço do HERUPU roda aqui dentro;
+// qualquer outro site abre no navegador do Windows.
+class Tela : Form {
+    public const string SITE = "https://ia.herupusistemas.com.br";
+    public WebView2 web; public bool Sair; bool avisou; FormWindowState antes = FormWindowState.Normal;
+    public event Action<Dictionary<string, object>> Mensagem;
+    public Tela() {
+        Text = "HERUPU"; BackColor = Color.FromArgb(3, 10, 20); StartPosition = FormStartPosition.CenterScreen; MinimumSize = new Size(420, 560);
+        var a = Screen.PrimaryScreen.WorkingArea; Size = new Size(Math.Min(1180, a.Width - 60), Math.Min(820, a.Height - 40)); Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        FormClosing += delegate(object o, FormClosingEventArgs e) { // o X só esconde: ele continua ouvindo na esfera flutuante
+            if (Sair || e.CloseReason != CloseReason.UserClosing) return;
+            e.Cancel = true; Hide(); if (!avisou) { avisou = true; Program.Balao("Continuo aqui, ouvindo. Para desligar de vez: ícone perto do relógio, Sair."); }
+        };
+    }
+    static bool Nosso(string u) { Uri x; return Uri.TryCreate(u, UriKind.Absolute, out x) && x.Scheme == "https" && x.Host == new Uri(SITE).Host; }
+    public static void Fora(string u) { Uri x; if (Uri.TryCreate(u, UriKind.Absolute, out x) && (x.Scheme == "https" || x.Scheme == "http")) try { Process.Start(x.AbsoluteUri); } catch { } }
+    public async Task Iniciar() {
+        web = new WebView2(); web.Dock = DockStyle.Fill; web.DefaultBackgroundColor = BackColor; Controls.Add(web);
+        var op = new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows");
+        var amb = await CoreWebView2Environment.CreateAsync(null, Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "navegador"), op);
+        await web.EnsureCoreWebView2Async(amb);
+        var c = web.CoreWebView2; c.Settings.AreDevToolsEnabled = false; c.Settings.IsStatusBarEnabled = false; c.Settings.IsPasswordAutosaveEnabled = false;
+        c.PermissionRequested += delegate(object o, CoreWebView2PermissionRequestedEventArgs e) {
+            bool ok = Nosso(e.Uri) && (e.PermissionKind == CoreWebView2PermissionKind.Microphone || e.PermissionKind == CoreWebView2PermissionKind.Camera || e.PermissionKind == CoreWebView2PermissionKind.ClipboardRead);
+            e.State = ok ? CoreWebView2PermissionState.Allow : CoreWebView2PermissionState.Deny;
+        };
+        c.NewWindowRequested += delegate(object o, CoreWebView2NewWindowRequestedEventArgs e) { e.Handled = true; Fora(e.Uri); };
+        c.NavigationStarting += delegate(object o, CoreWebView2NavigationStartingEventArgs e) { if (!Nosso(e.Uri) && e.Uri != "about:blank") { e.Cancel = true; Fora(e.Uri); } };
+        c.NavigationCompleted += delegate(object o, CoreWebView2NavigationCompletedEventArgs e) { if (!e.IsSuccess && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled) { Program.Registrar("Página não abriu: " + e.WebErrorStatus); Depois(15000, delegate { c.Navigate(SITE + "/"); }); } }; // sem internet: tenta de novo
+        c.ProcessFailed += delegate(object o, CoreWebView2ProcessFailedEventArgs e) { Program.Registrar("A tela falhou: " + e.ProcessFailedKind); if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited) Depois(1500, delegate { c.Reload(); }); };
+        c.WebMessageReceived += delegate(object o, CoreWebView2WebMessageReceivedEventArgs e) {
+            if (!Nosso(e.Source)) return;
+            try { var d = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(e.TryGetWebMessageAsString()); if (d != null && Mensagem != null) Mensagem(d); } catch { }
+        };
+        c.Navigate(SITE + "/");
+    }
+    static void Depois(int ms, Action f) { var t = new System.Windows.Forms.Timer(); t.Interval = ms; t.Tick += delegate { t.Dispose(); try { f(); } catch { } }; t.Start(); }
+    public void Dizer(string m) { try { if (web != null && web.CoreWebView2 != null) web.CoreWebView2.PostWebMessageAsString(m); } catch { } }
+    protected override void OnResize(EventArgs e) { base.OnResize(e); if (WindowState != FormWindowState.Minimized) antes = WindowState; }
+    public void Trazer() { if (!Visible) Show(); if (WindowState == FormWindowState.Minimized) WindowState = antes; Activate(); }
+}
+
+class Esfera : Form { // a juba, pequena, por cima dos outros programas: um toque conversa, dois abrem, arrastar muda de lugar
+    string estado = "parado"; double fase; readonly System.Windows.Forms.Timer relogio = new System.Windows.Forms.Timer(); Point pegou; bool arrastou;
+    public event Action Tocar; public event Action Abrir;
+    readonly System.Windows.Forms.Timer umToque = new System.Windows.Forms.Timer();
+    public Esfera() {
+        FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; TopMost = true; StartPosition = FormStartPosition.Manual; Size = new Size(104, 104); BackColor = Color.FromArgb(3, 14, 30); DoubleBuffered = true; Cursor = Cursors.Hand; Text = "HERUPU esfera";
+        var r = new System.Drawing.Drawing2D.GraphicsPath(); r.AddEllipse(0, 0, 103, 103); Region = new Region(r);
+        var a = Screen.PrimaryScreen.WorkingArea; Location = new Point(a.Right - 124, a.Bottom - 124);
+        relogio.Interval = 60; relogio.Tick += delegate { fase += estado == "pensando" ? 0.35 : 0.14; Invalidate(); };
+        umToque.Interval = SystemInformation.DoubleClickTime; umToque.Tick += delegate { umToque.Stop(); if (Tocar != null) Tocar(); };
+        MouseDown += delegate(object o, MouseEventArgs e) { pegou = e.Location; arrastou = false; };
+        MouseMove += delegate(object o, MouseEventArgs e) { if (e.Button == MouseButtons.Left && (arrastou || Math.Abs(e.X - pegou.X) + Math.Abs(e.Y - pegou.Y) > 6)) { arrastou = true; Location = new Point(Left + e.X - pegou.X, Top + e.Y - pegou.Y); } };
+        MouseClick += delegate(object o, MouseEventArgs e) { if (!arrastou && e.Button == MouseButtons.Left) umToque.Start(); };
+        MouseDoubleClick += delegate { umToque.Stop(); if (Abrir != null) Abrir(); };
+        VisibleChanged += delegate { relogio.Enabled = Visible; };
+    }
+    protected override bool ShowWithoutActivation { get { return true; } }
+    protected override CreateParams CreateParams { get { var c = base.CreateParams; c.ExStyle |= 0x08000000 | 0x80; return c; } }
+    public void Estado(string e) { estado = e; Invalidate(); }
+    protected override void OnPaint(PaintEventArgs e) {
+        var g = e.Graphics; g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias; float c = 52; bool vivo = estado != "parado", forte = estado == "ouvindo" || estado == "falando";
+        for (int i = 0; i < 54; i++) {
+            double a = i * Math.PI * 2 / 54, onda = Math.Sin(fase * 2 + i * 1.7) * (forte ? 6 : 2), f = 33 + (i * 37 % 11) + (forte ? 4 : 0) + onda;
+            using (var p = new Pen(vivo ? (i % 3 == 0 ? Color.FromArgb(220, 60, 140, 255) : Color.FromArgb(220, 57, 255, 136)) : Color.FromArgb(120, 110, 130, 150), 1.4f))
+                g.DrawLine(p, c + (float)Math.Cos(a) * 21, c + (float)Math.Sin(a) * 21, c + (float)Math.Cos(a + 0.12) * (float)f, c + (float)Math.Sin(a + 0.12) * (float)f);
+        }
+        using (var b = new SolidBrush(vivo ? Color.FromArgb(31, 95, 214) : Color.FromArgb(50, 60, 75))) g.FillEllipse(b, c - 18, c - 18, 36, 36);
+        using (var b = new SolidBrush(Color.FromArgb(estado == "ouvindo" ? 255 : 120, 125, 255, 180))) g.FillEllipse(b, c - 7, c - 7, 14, 14);
+    }
+}
+
 static class Program {
     static readonly string PASTA = AppDomain.CurrentDomain.BaseDirectory;
-    static Process node; static NotifyIcon icone; static Faixa faixa; static Control ui; static bool saindo;
+    static Process node; static NotifyIcon icone; static Faixa faixa; static Control ui; static bool saindo; static Tela tela; static Esfera esfera; static volatile bool semTela, pedindoCodigo;
+    static readonly System.Collections.Concurrent.BlockingCollection<string> codigos = new System.Collections.Concurrent.BlockingCollection<string>();
+    public static void Balao(string t) { try { icone.ShowBalloonTip(5000, "HERUPU", t, ToolTipIcon.Info); } catch { } }
     static readonly JavaScriptSerializer json = new JavaScriptSerializer();
     static readonly Piloto piloto = new Piloto();
     static volatile bool parado, ativo, perguntando; static double andou;
@@ -257,7 +336,7 @@ static class Program {
     static MenuItem mEstado;
 
     public static void Parou() { if (parado) throw new OperationCanceledException("Você parou o HERUPU."); }
-    static void Registrar(string t) {
+    public static void Registrar(string t) {
         try { string a = Path.Combine(PASTA, "registro.txt"); if (File.Exists(a) && new FileInfo(a).Length > 400000) File.Delete(a); lock (json) File.AppendAllText(a, DateTime.Now.ToString("dd/MM HH:mm:ss ") + t + "\r\n", Encoding.UTF8); } catch { }
     }
     // Só durante um trabalho: percebe o Esc e o SEU mouse. Nenhuma tecla é guardada.
@@ -280,7 +359,14 @@ static class Program {
         gTecla = Win.SetWindowsHookEx(13, fTecla, m, 0); gMouse = Win.SetWindowsHookEx(14, fMouse, m, 0);
         if (gTecla == IntPtr.Zero || gMouse == IntPtr.Zero) { Ganchos(false); throw new Exception("Não consegui ligar o botão de parar. Por segurança, não vou mexer."); }
     }
-    static void Encerrar() { ativo = false; Ganchos(false); faixa.Hide(); }
+    static void Encerrar() { ativo = false; Ganchos(false); faixa.Hide(); Flutuar(); }
+    // a esfera aparece quando a janela não está na tela, e some enquanto ele usa o mouse
+    static void Flutuar() { if (esfera == null) return; bool sim = !ativo && !saindo && !semTela && tela != null && (!tela.Visible || tela.WindowState == FormWindowState.Minimized); if (sim != esfera.Visible) { if (sim) esfera.Show(); else esfera.Hide(); } }
+    static string PedirCodigo(string texto) { // com a janela: a própria tela, já com a senha, gera o código sozinha
+        string c; if (!semTela) { while (codigos.TryTake(out c)) { } pedindoCodigo = true; ui.BeginInvoke(new Action(delegate { mEstado.Text = "Entre com a senha na janela"; if (tela != null) tela.Dizer("codigo"); })); }
+        while (!semTela && !saindo) if (codigos.TryTake(out c, 1000)) { pedindoCodigo = false; Thread.Sleep(500); return c; }
+        return NaTela<string>(delegate { var t = new TextBox(); using (var p = new Pergunta(texto, "Ligar", "Cancelar", 900, t)) return p.ShowDialog() == DialogResult.Yes ? t.Text : ""; });
+    }
     static T NaTela<T>(Func<T> f) { return (T)ui.Invoke(f); }
     static string S(Dictionary<string, object> d, string k) { object v; return d.TryGetValue(k, out v) && v != null ? Convert.ToString(v) : ""; }
     static int I(Dictionary<string, object> d, string k) { int n; return int.TryParse(S(d, k), out n) ? n : 0; }
@@ -294,9 +380,9 @@ static class Program {
     static object Cumprir(Dictionary<string, object> d) {
         switch (S(d, "op")) {
             case "confirmar": return Confirmar(S(d, "texto"), S(d, "sim") == "" ? "Sim" : S(d, "sim"), S(d, "nao") == "" ? "Não" : S(d, "nao"), 90);
-            case "codigo": return NaTela<string>(delegate { var c = new TextBox(); using (var p = new Pergunta(S(d, "texto"), "Ligar", "Cancelar", 900, c)) return p.ShowDialog() == DialogResult.Yes ? c.Text : ""; });
+            case "codigo": return PedirCodigo(S(d, "texto"));
             case "estado": NaTela<bool>(delegate { string t = S(d, "texto"); mEstado.Text = t; icone.Text = "HERUPU: " + (t.Length > 50 ? t.Substring(0, 50) : t); if (B(d, "balao")) icone.ShowBalloonTip(4000, "HERUPU", t, ToolTipIcon.Info); return true; }); return true;
-            case "iniciar": parado = false; NaTela<bool>(delegate { Ganchos(true); faixa.Mostrar(S(d, "texto")); return true; }); ativo = true; return true;
+            case "iniciar": parado = false; NaTela<bool>(delegate { Ganchos(true); ativo = true; if (tela != null && tela.Visible) tela.WindowState = FormWindowState.Minimized; Flutuar(); faixa.Mostrar(S(d, "texto")); return true; }); Thread.Sleep(350); return true;
             case "fim": NaTela<bool>(delegate { Encerrar(); return true; }); return true;
         }
         if (!ativo) throw new Exception("O trabalho não foi iniciado."); Parou();
@@ -337,21 +423,47 @@ static class Program {
             var t = new Thread(Ouvir); t.IsBackground = true; t.SetApartmentState(ApartmentState.MTA); t.Start();
         } catch (Exception e) { Registrar(e.Message); MessageBox.Show("Não consegui abrir o Node.js. Instale pelo site nodejs.org e abra o HERUPU de novo.", "HERUPU"); }
     }
-    static void Sair() { saindo = true; try { Ganchos(false); icone.Visible = false; } catch { } try { if (node != null && !node.HasExited) node.Kill(); } catch { } Application.Exit(); }
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static async void AbrirTela(bool escondida) {
+        try {
+            tela = new Tela(); esfera = new Esfera(); IntPtr h = esfera.Handle;
+            tela.Mensagem += delegate(Dictionary<string, object> d) {
+                if (S(d, "estado") != "") esfera.Estado(S(d, "estado"));
+                if (S(d, "abrir") != "") Tela.Fora(S(d, "abrir"));
+                if (S(d, "parear") != "" && pedindoCodigo) codigos.Add(S(d, "parear"));
+                if (B(d, "pronto") && pedindoCodigo) tela.Dizer("codigo");
+            };
+            esfera.Tocar += delegate { tela.Dizer("conversar"); }; esfera.Abrir += delegate { tela.Trazer(); };
+            tela.Resize += delegate { Flutuar(); }; tela.VisibleChanged += delegate { Flutuar(); };
+            tela.Show(); await tela.Iniciar(); Registrar("Janela aberta.");
+            if (escondida) tela.WindowState = FormWindowState.Minimized;
+        } catch (Exception e) { SemTela(e); }
+    }
+    static void SemTela(Exception e) { // sem o componente da Microsoft: usa o Edge em modo de programa
+        semTela = true; Registrar("A janela própria não abriu: " + e.Message);
+        try { if (tela != null) { tela.Sair = true; tela.Close(); } if (esfera != null) esfera.Hide(); } catch { }
+        try { Process.Start("msedge.exe", "--app=https://ia.herupusistemas.com.br/ --autoplay-policy=no-user-gesture-required"); } catch { Process.Start("https://ia.herupusistemas.com.br/"); }
+    }
+    static void MostrarTela() { if (tela != null && !semTela) tela.Trazer(); else Process.Start("https://ia.herupusistemas.com.br/"); }
+    static void Sair() { saindo = true; try { if (tela != null) { tela.Sair = true; tela.Close(); } if (esfera != null) esfera.Close(); } catch { } try { Ganchos(false); icone.Visible = false; } catch { } try { if (node != null && !node.HasExited) node.Kill(); } catch { } Application.Exit(); }
 
     [STAThread] static void Main() {
         bool novo; using (var m = new Mutex(true, "HERUPU-PC-unico", out novo)) {
-            if (!novo) { MessageBox.Show("O HERUPU já está aberto, perto do relógio.", "HERUPU"); return; }
+            var chamar = new EventWaitHandle(false, EventResetMode.AutoReset, "HERUPU-PC-mostrar");
+            if (!novo) { chamar.Set(); return; } // já aberto: traz a janela
             Win.SetProcessDPIAware(); Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false); json.MaxJsonLength = 40000000;
             ui = new Control(); IntPtr criar = ui.Handle; faixa = new Faixa();
             mEstado = new MenuItem("Ligando..."); mEstado.Enabled = false;
             icone = new NotifyIcon(); icone.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); icone.Text = "HERUPU"; icone.Visible = true;
             icone.ContextMenu = new ContextMenu(new MenuItem[] { mEstado, new MenuItem("-"),
                 new MenuItem("Parar o trabalho agora", delegate { parado = true; }),
-                new MenuItem("Abrir o HERUPU", delegate { Process.Start("https://ia.herupusistemas.com.br/"); }),
+                new MenuItem("Abrir o HERUPU", delegate { MostrarTela(); }),
                 new MenuItem("Ver o registro", delegate { try { Process.Start(Path.Combine(PASTA, "registro.txt")); } catch { } }),
                 new MenuItem("Sair (desliga o acesso)", delegate { Sair(); }) });
-            Registrar("HERUPU aberto."); Abrir(); Application.Run();
+            icone.DoubleClick += delegate { MostrarTela(); };
+            var espera = new Thread(delegate() { while (true) { chamar.WaitOne(); try { ui.BeginInvoke(new Action(MostrarTela)); } catch { } } }); espera.IsBackground = true; espera.Start();
+            bool escondida = Array.IndexOf(Environment.GetCommandLineArgs(), "/oculto") > 0;
+            Registrar("HERUPU aberto."); try { AbrirTela(escondida); } catch (Exception e) { SemTela(e); } Abrir(); Application.Run();
         }
     }
 }

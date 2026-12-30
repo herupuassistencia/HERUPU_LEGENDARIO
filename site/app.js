@@ -49,6 +49,9 @@
   // ------------------------------------------------------------------ estado e tela
   var estado = "parado";
   var historico = []; // [{papel:'user'|'model', texto}]
+  // HERUPU instalado no Windows (HERUPU.exe): a mesma tela, em janela própria
+  var APP = window.chrome && window.chrome.webview && window.chrome.webview.postMessage ? window.chrome.webview : null;
+  function paraOPrograma(m) { if (APP) try { APP.postMessage(JSON.stringify(m)); } catch (e) { /* ok */ } }
   function mudarEstado(novo) {
     estado = novo;
     var nomes = { parado: "Parado", vigia: "Escutando", acordando: "Acordando", ouvindo: "Ouvindo", pensando: "Pensando", falando: "Falando" };
@@ -57,7 +60,9 @@
     $("reator").dataset.estado = novo;
     if (NAT) nativo("estado", { estado: novo }).catch(function () { /* ok */ });
     var ef = $("esferaFlutuante");
-    if (ef) { ef.dataset.estado = novo; ef.setAttribute("aria-label", "HERUPU: " + (nomes[novo] || novo) + ". Toque para voltar ao assistente"); }
+    if (ef) { ef.dataset.estado = novo; ef.setAttribute("aria-label", "HERUPU: " + (nomes[novo] || novo) + ". Toque para falar; dois toques voltam ao assistente"); }
+    paraOPrograma({ estado: novo });
+    if (novo === "ouvindo" && $("esferaFala")) $("esferaFala").textContent = "Pode falar"; else if (novo === "vigia" || novo === "parado") $("esferaFala").textContent = "";
     document.title = (novo === "parado" ? "" : "● ") + cfg.nome;
     $("reatorTexto").textContent = novo === "parado" ? "Toque para ligar" : novo === "vigia" ? "Diga “" + cfg.frase + "”" : nomes[novo];
     var aoVivo = window.HerupuAoVivo && window.HerupuAoVivo.ativo();
@@ -75,6 +80,7 @@
     rot.className = "quem";
     rot.textContent = quem === "eu" ? "Você" : cfg.nome;
     li.appendChild(rot);
+    if ($("esferaFala") && texto) $("esferaFala").textContent = (quem === "eu" ? "Você: " : "") + texto; // acompanha a conversa em qualquer tela
     var no = document.createTextNode(texto);
     li.appendChild(no);
     if (extra && extra.imagem) { var img = document.createElement("img"); img.src = extra.imagem; img.alt = "Foto enviada"; li.appendChild(img); }
@@ -244,6 +250,7 @@
     if (dito === null || estado !== "ouvindo") return;
     var ps = palavras(dito), pausa = (Number(cfg.pausaFala) || 2.2) * 1000;
     if (acordouAgora && !ps.length) pausa = Math.min(pausa, 1500); // só disse o nome
+    else if (/\?$/.test(dito)) pausa = Math.min(pausa, 1600); // pergunta completa: responde mais rápido
     else if (/(,|\.\.\.|…)$/.test(dito) || FALTA.indexOf(" " + ps[ps.length - 1] + " ") >= 0) pausa += 1500; // a ideia ficou no meio
     relogioResposta = setTimeout(function () {
       if (dito === null || estado !== "ouvindo" || OUV.ocupado()) return; // ainda falando: a próxima frase agenda de novo
@@ -608,9 +615,11 @@
       "Fale como um parceiro de verdade: tom másculo, calmo e próximo, do jeito que um amigo experiente conversa — natural, humano, nada robótico. " +
       "Use linguagem simples e brasileira do dia a dia, pode usar expressões leves ('beleza', 'pode deixar', 'tô contigo'), sem exagero. " +
       (emTempoReal
-        ? "Sua resposta será OUVIDA, não lida. Comece com uma frase curta e direta. Pergunta simples: 1 a 3 frases. Quando ele estiver projetando, decidindo ou pedir explicação, " +
-          "pense junto: explique em até 8 frases naturais, diga sua opinião com o motivo, aponte riscos e termine com UMA pergunta que faça o projeto avançar. " +
-          "Nunca fale listas, códigos, links, símbolos ou nomes de arquivos: conte com suas palavras. Lembre do que já foi dito e continue de onde parou. " +
+        ? "Vocês estão numa LIGAÇÃO: fale como uma pessoa ao telefone, não como um texto lido. O normal é 1 a 3 frases curtas. Vá direto ao que interessa: a resposta vem primeiro, sem repetir a pergunta e sem anunciar o que vai dizer. " +
+          "Uma ideia por vez, com palavras simples e um jeito leve ('então', 'olha', 'fechado', 'boa'), sem forçar. Se ele estiver irritado, reconheça em poucas palavras e resolva. " +
+          "Se o assunto for grande, conte o principal e pergunte se ele quer o resto; só passe de 5 frases se ele pedir detalhe. Tenha opinião e diga o porquê numa frase. " +
+          "Pergunta, no máximo uma, e só quando precisar dela para seguir. Se não souber ou se algo deu errado, diga claramente; nunca diga que fez o que não fez. " +
+          "Nunca fale listas, códigos, links, símbolos ou nomes de arquivos. Lembre do que já foi dito e continue de onde parou. " +
           "Se ele perguntar do último trabalho da equipe, explique em voz o que foi feito. "
         : "Responda curto (1 a 3 frases), direto ao ponto, porque sua resposta será FALADA em voz alta. Evite listas e termos técnicos na fala. ") +
       "Trate o Aécio pelo nome de vez em quando, e varie o jeito de responder (não comece sempre igual). " +
@@ -628,7 +637,7 @@
       "{\"tipo\":\"post_marketing\",\"tema\":\"sobre o que é o post\",\"redes\":[\"instagram\"],\"quando\":\"AAAA-MM-DDTHH:MM\"} " +
       "cria um RASCUNHO de post com legenda escrita pela IA (redes: instagram e/ou facebook; quando é opcional, no horário local). " +
       "O rascunho nunca é publicado sozinho: o Aécio confere, coloca a imagem e aprova no painel. Diga isso de forma curta na fala. " +
-      "{\"tipo\":\"marketing\"} abre o painel de marketing (posts, agenda, comentários, relatório). " +
+      "TELAS do HERUPU: {\"tipo\":\"mostrar\",\"tela\":\"agentes|atendimento|marketing|assistente|biblia|ajustes\"} troca a tela e a conversa continua. " +
       "EQUIPE (você é o chefe de uma equipe de agentes: pesquisador, secretário, energia solar, segurança, sistemas, marketing, estampas de camisa, plataforma, computador e programador): " +
       "{\"tipo\":\"equipe\",\"pedido\":\"o pedido completo, com todos os detalhes\"} passa um trabalho para a equipe. Use quando pedir camisa, estampa ou mockup, estratégia de venda, notícias, clima, pesquisa, trabalho longo, " +
       "ver a tela do PC ou criar programa, site ou sistema. Na fala, diga só que passou para a equipe; nunca diga que já terminou. " +
@@ -709,10 +718,11 @@
   }
   // equipe, memória e conversa em tempo real: só com a senha do painel salva neste aparelho
   function senhaPainel() { try { return localStorage.getItem("herupu-mkt-senha") || ""; } catch (e) { return ""; } }
-  function apiAgentes(rota, corpo) {
+  function apiAgentes(rota, corpo) { return apiChamar("/api/agentes/" + rota, corpo); }
+  function apiChamar(endereco, corpo) {
     var senha = senhaPainel();
     if (!senha) return Promise.reject(new Error("entre uma vez na tela Agentes (menu de baixo) com a senha"));
-    return fetch("/api/agentes/" + rota, { method: "POST", headers: { "Content-Type": "application/json", "x-herupu-senha": senha }, body: JSON.stringify(corpo || {}) })
+    return fetch(endereco, { method: "POST", headers: { "Content-Type": "application/json", "x-herupu-senha": senha }, body: JSON.stringify(corpo || {}) })
       .then(function (r) { return r.json().then(function (j) {
         if (r.status === 401) try { localStorage.removeItem("herupu-mkt-senha"); } catch (e) { /* ok */ } // senha trocada: não insiste
         if (!r.ok) throw new Error(j.erro || "erro " + r.status);
@@ -1058,10 +1068,13 @@
           return window.HerupuBiblia.executar(r.acao, function () { mostrarVista("biblia"); });
         }
         if (r.acao && r.acao.tipo === "foto") { emConversa = false; abrirCamera(); return; }
-        if (r.acao && r.acao.tipo === "marketing") { emConversa = false; location.href = "marketing.html"; return; }
+        if (r.acao && r.acao.tipo === "marketing") { abrirPainel("marketing.html"); return; }
+        if (r.acao && r.acao.tipo === "mostrar") { // troca de tela por voz; a conversa segue
+          var tela = N.normalizar(r.acao.tela || ""); if (/^(agentes|atendimento|marketing)$/.test(tela)) abrirPainel(tela + ".html"); else if (/^(assistente|biblia|ajustes)$/.test(tela)) mostrarVista(tela); return;
+        }
         if (r.acao && /^(equipe|lembrar|lembrete|pc|pilotar)$/.test(r.acao.tipo)) return executarNaEquipe(r.acao);
         if (r.acao && r.acao.tipo === "post_marketing") return criarRascunhoMarketing(r.acao);
-        if (link) { emConversa = false; abrirLink(link); }
+        if (link) { if (!(podeOuvir() && OUV.ativo())) emConversa = false; abrirLink(link); }
       });
     }).catch(function (erro) {
       adicionarMensagem("ia", "Não consegui pensar agora: " + erro.message);
@@ -1086,11 +1099,12 @@
   }
 
   function abrirLink(link) {
-    var a = document.createElement("a");
-    a.href = link;
-    if (/^https:/.test(link)) { a.target = "_blank"; a.rel = "noopener"; }
-    document.body.appendChild(a); a.click(); a.remove();
-    voltarAVigia();
+    var segue = podeOuvir() && OUV.ativo() && emConversa;
+    if (/^https?:/.test(link)) {
+      if (APP) paraOPrograma({ abrir: link }); // no programa: abre no navegador do Windows e o HERUPU continua conversando
+      else { var j = window.open(link, "_blank"); if (j) try { j.opener = null; } catch (e) { /* ok */ } else adicionarMensagem("ia", "O navegador segurou a página. Toque para abrir:", { link: link }); }
+    } else { var a = document.createElement("a"); a.href = link; document.body.appendChild(a); a.click(); a.remove(); }
+    if (!segue) voltarAVigia();
   }
 
   function voltarAVigia() {
@@ -1215,6 +1229,7 @@
   var anel = $("anel"), g = anel.getContext("2d"), tempo = 0, nivelSuave = 0, quadroAntes = 0;
   var reduzir = window.matchMedia("(prefers-reduced-motion: reduce)");
   window.HerupuJuba.seguir($("reator"));
+  var mini = null;
   function desenhar(agora) {
     var dt = Math.min(0.05, ((agora || 0) - quadroAntes) / 1000 || 0.016); quadroAntes = agora || 0;
     if (!$("vista-assistente").hidden) {
@@ -1222,6 +1237,11 @@
       if (estado === "falando" || estado === "acordando") nivelSuave = Math.max(nivelSuave, 0.32 + 0.22 * Math.sin(tempo * 9) + 0.12 * Math.sin(tempo * 23));
       if (!reduzir.matches) tempo += dt;
       window.HerupuJuba.desenhar(g, anel.width, anel.height, estado, reduzir.matches ? 0 : nivelSuave, tempo, dt);
+    }
+    else if ((mini = mini || $("esferaMini").getContext("2d"))) { // a mesma juba, pequena, nas outras telas
+      nivelSuave = nivelSuave * 0.85 + Math.min(1, nivelAtual * 7) * 0.15; if (estado === "falando") nivelSuave = Math.max(nivelSuave, 0.32 + 0.22 * Math.sin(tempo * 9));
+      if (!reduzir.matches) tempo += dt;
+      window.HerupuJuba.desenhar(mini, 184, 184, estado, reduzir.matches ? 0 : nivelSuave, tempo, dt);
     }
     requestAnimationFrame(desenhar);
   }
@@ -1325,9 +1345,11 @@
   // ------------------------------------------------------------------ telas (Assistente, Bíblia, Ajustes)
   function mostrarVista(nome) {
     fecharCamera();
-    ["assistente", "biblia", "ajustes"].forEach(function (v) { $("vista-" + v).hidden = v !== nome; });
+    ["assistente", "biblia", "ajustes", "painel"].forEach(function (v) { $("vista-" + v).hidden = v !== nome; });
     document.body.dataset.vista = nome;
     $("esferaFlutuante").hidden = nome === "assistente"; // na tela do assistente a esfera grande já aparece
+    if (nome !== "painel" && /^#painel/.test(location.hash)) history.replaceState(null, "", location.pathname);
+    document.querySelectorAll(".navegacao a").forEach(function (b) { if (nome === "painel" && painelAtual.indexOf(b.dataset.painel) === 0) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
     document.querySelectorAll(".navegacao button").forEach(function (b) {
       if (b.dataset.vista === nome) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
     });
@@ -1336,11 +1358,35 @@
     if (nome !== "biblia" && window.HerupuBiblia) window.HerupuBiblia.pararVoz();
     window.scrollTo(0, 0);
   }
+  // Agentes, Atendimento e Marketing por cima, sem fechar a tela que ouve e fala
+  var painelAtual = "";
+  function abrirPainel(pagina) {
+    pagina = String(pagina); if (!/^(agentes|atendimento|marketing)\.html([?#].*)?$/.test(pagina)) return;
+    var q = $("quadro"), igual = painelAtual.split(/[?#]/)[0] === pagina; painelAtual = pagina;
+    if (!igual || !q.getAttribute("src")) { var novo = q.cloneNode(false); novo.src = pagina; q.replaceWith(novo); } // troca o quadro para não encher o botão Voltar
+    history.replaceState(null, "", "#painel/" + encodeURIComponent(pagina.split("?")[0]));
+    mostrarVista("painel");
+  }
+  document.addEventListener("click", function (e) {
+    var a = e.target.closest && e.target.closest("a[href]"), h = a && a.getAttribute("href");
+    if (h && /^(agentes|atendimento|marketing)\.html([?#]|$)/.test(h)) { e.preventDefault(); abrirPainel(h); }
+  });
+  window.addEventListener("message", function (e) {
+    if (e.origin !== location.origin || e.source !== $("quadro").contentWindow || !e.data) return;
+    if (e.data.herupu === "ir") { if (/^\.\//.test(e.data.para)) mostrarVista("assistente"); else abrirPainel(e.data.para); }
+    if (e.data.herupu === "abrir" && /^https:\/\//.test(e.data.url)) abrirLink(e.data.url);
+  });
   document.querySelectorAll(".navegacao button").forEach(function (b) {
     b.addEventListener("click", function () { mostrarVista(b.dataset.vista); });
   });
   // esfera flutuante: volta ao assistente; se estava parado, liga a escuta
   $("esferaFlutuante").addEventListener("click", function () {
+    // em outra tela, tocar nela conversa sem sair de onde você está; dois toques voltam para o assistente
+    if (podeOuvir() && !this.dataset.volta) {
+      var ef = this; ef.dataset.volta = "1"; setTimeout(function () { delete ef.dataset.volta; }, 450);
+      if (estado === "parado") ligarVigia(); else if (estado === "falando") calar(); else if (estado === "vigia" && OUV.ativo()) conversar();
+      return;
+    }
     mostrarVista("assistente");
     if (estado === "parado") ligarVigia();
   });
@@ -1520,14 +1566,37 @@
     else adicionarMensagem("ia", "Tudo pronto. Diga “" + cfg.frase + "” e fale comigo.");
     // já abre escutando se o microfone está liberado e você não desligou a escuta
     pintarEscuta();
+    if (APP) return iniciarNoPrograma();
     if (!podeOuvir() || cfg.sempreOuvindo === false || !navigator.permissions) return;
+    // com o programa aberto no PC, a aba do navegador não disputa a conversa com ele
+    apiAgentes("estado").catch(function () { return { pcs: [] }; }).then(function (d) {
+      if (!/Android|iPhone|iPad/.test(navigator.userAgent) && d.pcs.some(function (p) { return p.ligado && p.janela; })) { aviso("O HERUPU está aberto no programa do computador. Para falar por aqui, toque em LIGAR ESCUTA."); return; }
     navigator.permissions.query({ name: "microphone" }).then(function (p) { if (p.state === "granted" && estado === "parado") alternarEscuta(true); }, function () { /* espera o toque */ });
+    });
   });
   desenhar();
   atualizarInfo(); setInterval(atualizarInfo, 10000);
+  // No programa do Windows: entra com a senha uma vez, liga o PC sozinho (sem código) e já fica ouvindo
+  function iniciarNoPrograma() {
+    var comecou = false;
+    function pronto() {
+      if (comecou || !senhaPainel()) return; comecou = true;
+      if (painelAtual) mostrarVista("assistente");
+      pintarEscuta(); if (cfg.sempreOuvindo !== false) alternarEscuta(true);
+      paraOPrograma({ pronto: true });
+    }
+    APP.addEventListener("message", function (e) {
+      if (e.data === "codigo" && senhaPainel()) apiChamar("/api/pc/codigo").then(function (j) { paraOPrograma({ parear: j.codigo }); }).catch(function (er) { aviso("Não consegui ligar o computador: " + er.message); });
+      if (e.data === "conversar" && podeOuvir()) { if (estado === "falando") calar(); else if (estado === "vigia") conversar(); else if (estado === "parado") ligarVigia(); }
+    });
+    window.addEventListener("storage", function () { pronto(); }); // entrou com a senha no quadro
+    if (!senhaPainel()) { abrirPainel("agentes.html"); adicionarMensagem("ia", "Entre com a sua senha uma vez. Depois eu ligo tudo sozinho."); }
+    pronto();
+  }
   // atalho vindo do núcleo do PC: #biblia/ler/João/3, #biblia/devocional, #biblia/plano
   function abrirPeloEndereco() {
     var partes = decodeURIComponent(location.hash.replace(/^#/, "")).split("/");
+    if (partes[0] === "painel") { abrirPainel(partes.slice(1).join("/")); return; }
     if (partes[0] !== "biblia" || !window.HerupuBiblia) return;
     var acao = partes[1] === "devocional" ? { tipo: "devocional" } : partes[1] === "plano" ? { tipo: "plano" }
       : { tipo: "biblia", livro: partes[2] || "João", capitulo: Number(partes[3]) || 1 };

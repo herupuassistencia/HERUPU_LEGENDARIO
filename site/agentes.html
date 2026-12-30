@@ -7,6 +7,7 @@
 <meta name="theme-color" content="#050507">
 <meta name="robots" content="noindex">
 <link rel="icon" href="icone.svg" type="image/svg+xml">
+<script src="casca.js"></script>
 <link rel="stylesheet" href="estilo.css">
 <style>
   .vista { display: flex; flex-direction: column; gap: 12px; }
@@ -96,7 +97,7 @@
           <button class="botao principal" type="submit">SALVAR</button></form>
         <button class="botao" type="button" id="testarCerebros">COMPARAR NVIDIA E GEMINI</button><div id="testes"></div></section>
       <section class="painel"><h2 class="titulo-secao">CLAUDE (OPCIONAL E PAGO)</h2>
-        <p class="nota">Quando ligado, só o agente Programador usa. É cobrado pela Anthropic por uso, com chave e créditos da API.</p>
+        <p class="nota">Quando ligado, só os agentes Programador e Sistemas e TI usam. Crie a chave em <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">platform.claude.com, API keys</a> e compre créditos em <a href="https://platform.claude.com/settings/billing" target="_blank" rel="noopener">Billing</a>. É cobrado pela Anthropic por uso, com chave e créditos da API.</p>
         <form id="formClaude">
           <label class="campo" for="cClaude">Chave do Claude <span id="cClaudeFim" class="nota"></span></label><input id="cClaude" type="password" autocomplete="off" placeholder="sk-ant-…">
           <label class="campo" for="cModeloClaude">Modelo</label><select id="cModeloClaude"><option value="claude-sonnet-5-6">Sonnet 5.6 (mais barato)</option><option value="claude-opus-5-6">Opus 5.6 (mais capaz, dobro do preço)</option></select>

@@ -33,8 +33,8 @@ const AGENTES = {
     guia: "Faça as perguntas que um técnico faria (local, quantidade de pontos, distância, internet, energia). Alerte sobre risco elétrico e serviço que exige profissional.",
     ferramentas: ["conhecimento", "noticias"] },
   sistemas: { nome: "Sistemas e TI", funcao: "sistemas, aplicativos, sites, automações, redes e manutenção de computadores",
-    guia: "Explique em linguagem simples. Para projeto novo, entregue objetivo, telas, etapas e o que falta decidir. Se pedirem site, landing page ou página, crie de verdade com criar_pagina, UMA vez. Para defeito, vá do teste mais simples ao mais complexo.",
-    ferramentas: ["criar_pagina", "conhecimento", "enciclopedia"] },
+    guia: "Explique em linguagem simples. Para projeto novo, entregue objetivo, telas, etapas e o que falta decidir. Se pedirem site, landing page ou página, crie de verdade com criar_pagina, UMA vez; vídeo, camisa e post não são página. Para configurar o computador do Aécio, use pilotar (tela de Configurações) ou executar (um comando do PowerShell, que ele autoriza na tela). Para defeito, vá do teste mais simples ao mais complexo.",
+    ferramentas: ["criar_pagina", "conhecimento", "enciclopedia", "pc", "pilotar", "executar"] },
   marketing: { nome: "Marketing", funcao: "ideias, legendas, roteiros e rascunhos de post para Instagram e Facebook",
     guia: "Gancho forte, português simples, no máximo 5 hashtags. Nunca invente números, preços ou depoimentos. Só use rascunho_post se o pedido for criar um post; ele nunca é publicado sozinho. Calendário e roteiro de vídeo: entregue prontos no texto, com dia, gancho, cenas, fala e legenda.",
     ferramentas: ["conhecimento", "noticias", "rascunho_post"] },
@@ -46,7 +46,7 @@ const AGENTES = {
     ferramentas: ["conhecimento"] },
   computador: { nome: "Computador", funcao: "age no PC do Aécio: usa programas e sites com mouse e teclado, abre programa ou site, volume, música, estado do PC, bloquear, mostrar aviso e ver a tela",
     guia: "Para uma ação simples use pc. Para usar um programa ou site (clicar, escrever, preencher, procurar) use pilotar UMA vez, com o objetivo completo. Faça só o que foi pedido. Se o PC estiver desligado ou recusar, diga isso claramente; nunca diga que fez sem o resultado da ferramenta.",
-    ferramentas: ["pc", "pilotar", "ver_tela"] },
+    ferramentas: ["pc", "pilotar", "executar", "ver_tela"] },
   programador: { nome: "Programador", funcao: "cria e altera programas, sites, scripts e planilhas CSV na pasta de projetos do PC do Aécio, e roda com a aprovação dele",
     guia: "Projeto simples e completo, com arquivos inteiros (nunca trechos com reticências). Antes de alterar, use listar_arquivos e ler_arquivo. Use executar só quando precisar testar: ele aprova cada comando na tela do PC. No fim diga os arquivos criados, como abrir e o que não foi testado.",
     ferramentas: ["listar_arquivos", "ler_arquivo", "escrever_arquivo", "executar", "conhecimento"], voltas: 12 },
@@ -308,7 +308,7 @@ module.exports = function criarAgentes({ chamarCerebro, cerebros, enviarJson, le
     const voltas = a.voltas || 5;
     const feitas = new Set();
     for (let volta = 0; volta < voltas; volta++) {
-      const resp = await iaTexto(sistema, base + (obs ? "\n\nRESULTADO DAS FERRAMENTAS:\n" + obs.slice(-24000) : "") + (volta === voltas - 1 ? "\n\nTermine agora: entregue o trabalho em texto, sem usar ferramenta." : ""), 0.5, { programar: passo.agente === "programador", aoUsar: (c) => { if (c) passo.cerebro = c; } });
+      const resp = await iaTexto(sistema, base + (obs ? "\n\nRESULTADO DAS FERRAMENTAS:\n" + obs.slice(-24000) : "") + (volta === voltas - 1 ? "\n\nTermine agora: entregue o trabalho em texto, sem usar ferramenta." : ""), 0.5, { programar: passo.agente === "programador" || passo.agente === "sistemas", aoUsar: (c) => { if (c) passo.cerebro = c; } });
       const j = lerJson(resp.texto) || {};
       if (!j.ferramenta && /^\W*(json\s*)?\{\s*"ferramenta"/.test(resp.texto)) { // pediu a ferramenta, mas o pedido veio quebrado
         obs += resp.cortou ? "\n[aviso] Seu pedido de ferramenta ficou grande demais e foi cortado. Divida em partes menores.\n" : "\n[aviso] O JSON do pedido de ferramenta veio com erro. Escreva de novo, curto e válido.\n";

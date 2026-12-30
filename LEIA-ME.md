@@ -216,3 +216,9 @@ Opcional no `.env`: `EDITOR_WHISPER_MODELO=base` (mais rápido, menos preciso), 
 - `atendimento.js` + `site/atendimento.html`: Comercial, Negociação e Clientes. Preço só da tabela, total calculado no código, horário só da agenda. Começa em modo "aprovar".
 - Webhook da Meta: `/api/whatsapp` (assinatura conferida com a chave secreta do app). Chaves em `dados/whatsapp.json`, conversas em `dados/atendimento.json`.
 - Não usa a chave de teste da NVIDIA: clientes passam pelo Gemini e pelas IAs de reserva.
+
+## Programa do Windows com janela própria
+
+- `HERUPU.exe` (montado no PC a partir de `site/pc/HERUPU.cs`) abre a mesma tela do servidor em janela própria, com o WebView2 da Microsoft (`site/pc/janela`, licença junto). Fechar no X deixa a esfera flutuante ouvindo; "Sair", no ícone perto do relógio, desliga.
+- Entrou com a senha uma vez, o PC se liga sozinho, sem código. Sem o WebView2, abre pelo Edge.
+- `site/casca.js`: Agentes, Atendimento e Marketing abrem dentro da tela principal, para a conversa por voz não parar.

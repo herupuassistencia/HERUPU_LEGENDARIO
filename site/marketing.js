@@ -599,7 +599,7 @@
 
   $("btnConectarMeta").addEventListener("click", function (e) {
     var volta = ocupado(e.target, "Abrindo a Meta…");
-    api("meta/iniciar", { modo: "adicionar" }).then(function (j) { location.href = j.url; }).catch(function (err) { aviso(err.message); volta(); });
+    api("meta/iniciar", { modo: "adicionar" }).then(function (j) { (window.HerupuIrPara || function (u) { location.href = u; })(j.url); if (window.HerupuIrPara) volta(); }).catch(function (err) { aviso(err.message); volta(); });
   });
   $("btnSegredo").addEventListener("click", function (e) {
     var v = $("segredoMeta").value.trim();
@@ -870,7 +870,7 @@
   });
   $("btnConectarTiktok").addEventListener("click", function (e) {
     var volta = ocupado(e.target, "Abrindo o TikTok…");
-    api("tiktok/iniciar", {}).then(function (j) { location.href = j.url; }).catch(function (err) { aviso(err.message); volta(); });
+    api("tiktok/iniciar", {}).then(function (j) { (window.HerupuIrPara || function (u) { location.href = u; })(j.url); if (window.HerupuIrPara) volta(); }).catch(function (err) { aviso(err.message); volta(); });
   });
   $("btnDesconectarTiktok").addEventListener("click", function (e) {
     if (!confirmarNoBotao(e.target, "Toque de novo para desconectar")) return;
@@ -908,7 +908,7 @@
   });
   $("btnConectarGoogle").addEventListener("click", function (e) {
     var volta = ocupado(e.target, "Abrindo o Google…");
-    api("google/iniciar", {}).then(function (j) { location.href = j.url; }).catch(function (err) { aviso(err.message); volta(); });
+    api("google/iniciar", {}).then(function (j) { (window.HerupuIrPara || function (u) { location.href = u; })(j.url); if (window.HerupuIrPara) volta(); }).catch(function (err) { aviso(err.message); volta(); });
   });
   $("btnSincronizarGoogle").addEventListener("click", function (e) {
     var volta = ocupado(e.target, "Buscando no Drive (pode levar alguns minutos)…");
@@ -1157,7 +1157,7 @@
       } }));
       acoes.appendChild(el("button", { classe: "botao", type: "button", texto: "Reconectar", onclick: function (ev) {
         var v = ocupado(ev.target, "Abrindo a Meta…");
-        api("meta/iniciar", { modo: "reconectar", conta: x.id }).then(function (j) { location.href = j.url; }).catch(function (err) { aviso(err.message); v(); });
+        api("meta/iniciar", { modo: "reconectar", conta: x.id }).then(function (j) { (window.HerupuIrPara || function (u) { location.href = u; })(j.url); if (window.HerupuIrPara) volta(); }).catch(function (err) { aviso(err.message); v(); });
       } }));
       if (!x.padrao && x.tipo !== "pessoal") acoes.appendChild(el("button", { classe: "botao", type: "button", texto: "Definir como padrão", onclick: function (ev) {
         var v = ocupado(ev.target, "…");
