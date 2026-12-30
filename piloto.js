@@ -28,14 +28,14 @@ function descrever(t) {
   return `JANELA DA FRENTE: ${t.janela || "nenhuma"}${t.programa ? ` (${t.programa})` : ""}\nITENS:\n${itens || "(nenhum)"}\nTEXTOS:\n${(t.textos || []).join(" | ").slice(0, 5000) || "(nenhum)"}\nJANELAS ABERTAS:\n${(t.janelas || []).map((j, i) => `${i + 1} ${j}`).join("\n")}`.slice(0, 16000);
 }
 
-module.exports = async function pilotar({ objetivo, contexto, ia, ordem, parar, anotar }) {
+module.exports = async function pilotar({ objetivo, contexto, ia, ordem, parar, anotar, extras = () => [] }) {
   const mandar = async (args) => { const r = await ordem(args); const j = JSON.parse(r); if (j.parou) throw Object.assign(new Error("Parei, porque você assumiu o computador."), { parou: true }); return j; };
   let r = await mandar({ acao: "iniciar", objetivo }), repetidas = 0, anterior = "";
   const feitos = [];
   try {
     for (let v = 0; v < MAX_VOLTAS; v++) {
       if (parar()) throw new Error("Parei, como você pediu.");
-      const j = await ia(SISTEMA, `${contexto}\nOBJETIVO: ${objetivo}\n\nJÁ FEITO:\n${feitos.slice(-14).join("\n") || "(nada ainda)"}${r.erro ? `\n\nO ÚLTIMO PASSO FALHOU: ${r.erro}` : ""}\n\nTELA AGORA:\n${descrever(r.tela)}${v > MAX_VOLTAS - 3 ? "\n\nTermine agora com fim:true." : ""}`, 0.2);
+      const j = await ia(SISTEMA, `${contexto}\nOBJETIVO: ${objetivo}${extras().length ? "\nO AÉCIO ACRESCENTOU AGORA (vale mais): " + extras().join("; ") : ""}\n\nJÁ FEITO:\n${feitos.slice(-14).join("\n") || "(nada ainda)"}${r.erro ? `\n\nO ÚLTIMO PASSO FALHOU: ${r.erro}` : ""}\n\nTELA AGORA:\n${descrever(r.tela)}${v > MAX_VOLTAS - 3 ? "\n\nTermine agora com fim:true." : ""}`, 0.2);
       if (j.fim) return { conseguiu: j.conseguiu !== false, resultado: String(j.resultado || "").trim() || "Terminei no computador." };
       const passos = (Array.isArray(j.passos) ? j.passos : []).filter((p) => p && typeof p.fazer === "string").slice(0, 5);
       const marca = JSON.stringify(passos) + (r.tela && r.tela.janela) + r.erro;

@@ -640,7 +640,9 @@
       "TELAS do HERUPU: {\"tipo\":\"mostrar\",\"tela\":\"agentes|atendimento|marketing|assistente|biblia|ajustes\"} troca a tela e a conversa continua. " +
       "EQUIPE (você é o chefe de uma equipe de agentes: pesquisador, secretário, energia solar, segurança, sistemas, marketing, estampas de camisa, plataforma, computador e programador): " +
       "{\"tipo\":\"equipe\",\"pedido\":\"o pedido completo, com todos os detalhes\"} passa um trabalho para a equipe. Use quando pedir camisa, estampa ou mockup, estratégia de venda, notícias, clima, pesquisa, trabalho longo, " +
-      "ver a tela do PC ou criar programa, site ou sistema. Na fala, diga só que passou para a equipe; nunca diga que já terminou. " +
+      "ver a tela do PC ou criar programa, site ou sistema. " +
+      "Você CONVERSA ENQUANTO ELES TRABALHAM: não espere terminar. Se ele acrescentar ou mudar algo de um trabalho em andamento: {\"tipo\":\"complementar\",\"texto\":\"a mudança\"}, em vez de abrir outro. Se desistir: {\"tipo\":\"cancelar\"}. " +
+      "Se perguntar como está, responda pelos TRABALHOS EM ANDAMENTO AGORA. Quando ele pedir uma tarefa clara, aja na hora, sem pedir confirmação; só pergunte se faltar algo que mude o resultado. Na fala, diga só que passou para a equipe; nunca diga que já terminou. " +
       "COMPUTADOR do Aécio: ação simples na hora: {\"tipo\":\"pc\",\"acao\":\"abrir_programa\",\"nome\":\"Word\"}, {\"tipo\":\"pc\",\"acao\":\"abrir_site\",\"url\":\"https://...\"}, " +
       "{\"tipo\":\"pc\",\"acao\":\"volume\",\"valor\":\"aumentar|diminuir|mudo\"}, {\"tipo\":\"pc\",\"acao\":\"midia\",\"valor\":\"tocar|pausar|proxima|anterior\"}, {\"tipo\":\"pc\",\"acao\":\"bloquear\"}. " +
       "Para USAR um programa ou site com mouse e teclado (clicar, escrever, preencher, procurar algo e tocar): {\"tipo\":\"pilotar\",\"pedido\":\"o objetivo completo, com os textos exatos\"}. Na fala, diga que vai fazer, nunca que já fez. " +
@@ -740,6 +742,12 @@
       return apiAgentes("pedir", { pedido: ac.pedido, pilotar: true }).then(function (j) { pilotoAtivo = true; acompanharEquipe(j.id, Date.now(), 0, true); })
         .catch(function (e) { adicionarMensagem("ia", "Não consegui usar o computador: " + e.message + "."); });
     }
+    if (ac.tipo === "complementar") { // mudança no meio do trabalho; se já acabou, vira trabalho novo
+      return apiAgentes("complementar", { texto: ac.texto }).then(function (j) {
+        if (!j.tinha) return executarNaEquipe({ tipo: "equipe", pedido: "Continuação do último trabalho da equipe, com esta mudança: " + ac.texto + ". O que vínhamos conversando: " + historico.slice(-6).map(function (h) { return h.texto; }).join(" / ").slice(0, 1500) });
+      }).catch(function (e) { adicionarMensagem("ia", "Não consegui passar a mudança: " + e.message); });
+    }
+    if (ac.tipo === "cancelar") return apiAgentes("cancelar").catch(function (e) { adicionarMensagem("ia", "Não consegui cancelar: " + e.message); });
     if (ac.tipo !== "equipe") {
       return apiAgentes(ac.tipo === "lembrar" ? "memoria" : "lembrete", { texto: ac.texto, quando: ac.quando })
         .then(function (j) { adicionarMensagem("ia", j.mensagem); }).catch(function (e) { adicionarMensagem("ia", "Não consegui guardar: " + e.message + "."); });
@@ -1072,7 +1080,7 @@
         if (r.acao && r.acao.tipo === "mostrar") { // troca de tela por voz; a conversa segue
           var tela = N.normalizar(r.acao.tela || ""); if (/^(agentes|atendimento|marketing)$/.test(tela)) abrirPainel(tela + ".html"); else if (/^(assistente|biblia|ajustes)$/.test(tela)) mostrarVista(tela); return;
         }
-        if (r.acao && /^(equipe|lembrar|lembrete|pc|pilotar)$/.test(r.acao.tipo)) return executarNaEquipe(r.acao);
+        if (r.acao && /^(equipe|complementar|cancelar|lembrar|lembrete|pc|pilotar)$/.test(r.acao.tipo)) return executarNaEquipe(r.acao);
         if (r.acao && r.acao.tipo === "post_marketing") return criarRascunhoMarketing(r.acao);
         if (link) { if (!(podeOuvir() && OUV.ativo())) emConversa = false; abrirLink(link); }
       });

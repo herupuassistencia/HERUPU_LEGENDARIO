@@ -201,7 +201,7 @@ module.exports = function criarAgentes({ chamarCerebro, cerebros, enviarJson, le
     try {
       const r = await pilotarPc({ objetivo, contexto: `Agora: ${agoraBR()}\nMEMÓRIA SOBRE O AÉCIO:\n${memoriaTexto().slice(-1500) || "(vazia)"}`,
         ia: (s, p, t) => ia(s, p, t, { aoUsar: (c) => { if (c && passo) passo.cerebro = c; } }), ordem: async (o) => (await noPc("piloto", o, 480000)).texto,
-        parar: () => eu.parar, anotar: (x) => { if (passo && x) { passo.andamento = x; salvar(); } } });
+        parar: () => eu.parar || Boolean(a.cancelada && a.cancelada()), extras: () => (typeof a.extras === "function" ? a.extras() : []), anotar: (x) => { if (passo && x) { passo.andamento = x; salvar(); } } });
       return (r.conseguiu ? "" : "Não consegui terminar. ") + r.resultado;
     } finally { pilotando = null; }
   };
@@ -291,7 +291,7 @@ module.exports = function criarAgentes({ chamarCerebro, cerebros, enviarJson, le
     dizer(n("criar_lembrete"), "um lembrete", "lembretes"); dizer(n("criar_camisa"), "uma camisa", "camisas"); dizer(n("escrever_arquivo"), "um arquivo no computador", "arquivos no computador");
     return l.join(", ").replace(/, ([^,]*)$/, " e $1");
   }
-  async function trabalhar(passo, pedido, anteriores) {
+  async function trabalhar(passo, pedido, anteriores, t = {}) {
     const a = AGENTES[passo.agente];
     const sistema = `Você é o agente ${a.nome} da HERUPU. Função: ${a.funcao}. ${a.guia}\n` +
       "Trabalhe em português do Brasil, simples e direto. Nunca invente dados, preços, prazos ou contatos. " +
@@ -308,7 +308,9 @@ module.exports = function criarAgentes({ chamarCerebro, cerebros, enviarJson, le
     const voltas = a.voltas || 5;
     const feitas = new Set();
     for (let volta = 0; volta < voltas; volta++) {
-      const resp = await iaTexto(sistema, base + (obs ? "\n\nRESULTADO DAS FERRAMENTAS:\n" + obs.slice(-24000) : "") + (volta === voltas - 1 ? "\n\nTermine agora: entregue o trabalho em texto, sem usar ferramenta." : ""), 0.5, { programar: passo.agente === "programador" || passo.agente === "sistemas", aoUsar: (c) => { if (c) passo.cerebro = c; } });
+      if (t.cancelada) throw new Error("cancelado");
+      const mudou = t.extras && t.extras.length ? "\n\nO AÉCIO ACRESCENTOU DEPOIS (vale mais que o pedido original):\n- " + t.extras.join("\n- ") : "";
+      const resp = await iaTexto(sistema, base + mudou + (obs ? "\n\nRESULTADO DAS FERRAMENTAS:\n" + obs.slice(-24000) : "") + (volta === voltas - 1 ? "\n\nTermine agora: entregue o trabalho em texto, sem usar ferramenta." : ""), 0.5, { programar: passo.agente === "programador" || passo.agente === "sistemas", aoUsar: (c) => { if (c) passo.cerebro = c; } });
       const j = lerJson(resp.texto) || {};
       if (!j.ferramenta && /^\W*(json\s*)?\{\s*"ferramenta"/.test(resp.texto)) { // pediu a ferramenta, mas o pedido veio quebrado
         obs += resp.cortou ? "\n[aviso] Seu pedido de ferramenta ficou grande demais e foi cortado. Divida em partes menores.\n" : "\n[aviso] O JSON do pedido de ferramenta veio com erro. Escreva de novo, curto e válido.\n";
@@ -344,15 +346,16 @@ module.exports = function criarAgentes({ chamarCerebro, cerebros, enviarJson, le
     if (t.direto) { // mouse e teclado: sem planejar nem juntar, para começar na hora
       const p = { agente: "computador", nome: "Computador", tarefa: t.pedido, status: "trabalhando", usou: ["pilotar"], resultado: "" };
       t.passos = [p]; salvar();
-      try { p.resultado = t.resposta = t.fala = texto(await executar.pilotar({ objetivo: t.pedido }, "computador", p), 2000); p.status = t.status = "pronto"; }
+      try { p.resultado = t.resposta = t.fala = texto(await executar.pilotar({ objetivo: t.pedido, extras: () => t.extras || [], cancelada: () => t.cancelada }, "computador", p), 2000); p.status = t.status = "pronto"; }
       catch (e) { p.status = t.status = "erro"; p.resultado = t.erro = e.message; }
       t.fim = new Date().toISOString(); salvar(); return;
     }
     try {
       t.passos = await planejar(t.pedido); salvar();
       for (const p of t.passos) {
+        if (t.cancelada) throw new Error("Cancelado, como você pediu.");
         p.status = "trabalhando"; salvar();
-        try { p.resultado = await trabalhar(p, t.pedido, t.passos.filter((x) => x.status === "pronto")); p.status = "pronto"; }
+        try { p.resultado = await trabalhar(p, t.pedido, t.passos.filter((x) => x.status === "pronto"), t); p.status = "pronto"; }
         catch (e) { p.status = "erro"; p.resultado = e.message; }
         salvar();
       }
@@ -381,11 +384,12 @@ module.exports = function criarAgentes({ chamarCerebro, cerebros, enviarJson, le
   }
 
   // um pedido por vez, para não estourar a cota das IAs grátis
-  let ocupado = false;
-  async function rodarFila() {
-    if (ocupado) return;
-    ocupado = true;
-    try { let t; while ((t = db.tarefas.find((x) => x.status === "fila"))) await executarTarefa(t); } finally { ocupado = false; }
+  const ocupadas = { equipe: false, pc: false }; // o computador não espera a equipe terminar um trabalho longo
+  async function rodarFila() { await Promise.all([faixa("equipe"), faixa("pc")]); }
+  async function faixa(nome) {
+    if (ocupadas[nome]) return;
+    ocupadas[nome] = true;
+    try { let t; while ((t = db.tarefas.find((x) => x.status === "fila" && Boolean(x.direto) === (nome === "pc")))) await executarTarefa(t); } finally { ocupadas[nome] = false; }
   }
   function pedir(pedido, direto) {
     pedido = texto(pedido, 4000);
@@ -426,6 +430,16 @@ module.exports = function criarAgentes({ chamarCerebro, cerebros, enviarJson, le
     });
     if (rota === "pedir") return enviarJson(res, 200, { id: pedir(c.pedido, c.pilotar === true).id });
     if (rota === "pc") return enviarJson(res, 200, { ok: true, mensagem: await executar.pc(c) });
+    if (rota === "complementar") {
+      const t = escolherAtiva(), x = texto(c.texto, 1000); if (!x) throw new Error("Faltou dizer o que mudar.");
+      if (!t) return enviarJson(res, 200, { ok: true, tinha: false });
+      t.extras = (t.extras || []).concat(x).slice(-10); salvar(); return enviarJson(res, 200, { ok: true, tinha: true, id: t.id });
+    }
+    if (rota === "cancelar") {
+      const t = escolherAtiva(); if (!t) return enviarJson(res, 200, { ok: true, tinha: false });
+      t.cancelada = true; if (t.status === "fila") { t.status = "erro"; t.erro = "Cancelado, como você pediu."; } if (t.direto && pilotando) pilotando.parar = true; salvar();
+      return enviarJson(res, 200, { ok: true, tinha: true });
+    }
     if (rota === "parar") { const tinha = !!pilotando; if (pilotando) pilotando.parar = true; return enviarJson(res, 200, { ok: true, tinha }); }
     if (rota === "tarefa") { const t = db.tarefas.find((x) => x.id === String(c.id || "")); return t ? enviarJson(res, 200, t) : enviarJson(res, 404, { erro: "Pedido não encontrado." }); }
     if (rota === "cerebros") return enviarJson(res, 200, cerebros.estado());
@@ -461,9 +475,17 @@ module.exports = function criarAgentes({ chamarCerebro, cerebros, enviarJson, le
     return true;
   }
   // o que a conversa precisa saber: memória, conhecimento ligado ao assunto e o último trabalho da equipe
+  // o que está sendo feito agora: a conversa responde "como está?" com a verdade e aceita mudança no meio
+  const ativas = () => db.tarefas.filter((x) => x.status === "fila" || x.status === "trabalhando");
+  function andamento() {
+    return ativas().slice(0, 4).map((t) => `- "${t.pedido.slice(0, 200)}"${t.extras && t.extras.length ? ` (acrescentado: ${t.extras.join("; ").slice(0, 300)})` : ""}: ` +
+      (t.status === "fila" ? "esperando a vez" : t.passos.length ? t.passos.map((p) => `${p.nome} ${{ fila: "ainda não começou", trabalhando: "trabalhando" + (p.andamento ? " (" + p.andamento + ")" : ""), pronto: "já terminou", erro: "falhou" }[p.status]}`).join(", ") : "planejando")).join("\n");
+  }
+  const escolherAtiva = () => { const a = ativas(); return a.find((x) => x.direto && x.status === "trabalhando") || a.slice().sort((x, y) => Date.parse(y.em) - Date.parse(x.em))[0]; };
   function contexto(mensagem) {
     const t = db.tarefas.filter((x) => x.status === "pronto").slice(-1)[0];
-    return [memoriaTexto(), procurar(texto(mensagem, 1000), null, 3).join("\n\n").slice(0, 4000),
+    const agora = andamento();
+    return [agora ? "TRABALHOS EM ANDAMENTO AGORA\n" + agora : "TRABALHOS EM ANDAMENTO AGORA: nenhum", memoriaTexto(), procurar(texto(mensagem, 1000), null, 3).join("\n\n").slice(0, 4000),
       t ? `ÚLTIMO TRABALHO DA EQUIPE\nPedido: ${t.pedido.slice(0, 500)}\nResultado: ${t.resposta.slice(0, 5000)}` : ""].filter(Boolean).join("\n\n");
   }
   return { rotear, pedir, contexto, guardarImagem, ligarAtendimento: (f) => { resumoAtendimento = f; }, _db: db, _lerQuando: lerQuando, _executar: executar };
