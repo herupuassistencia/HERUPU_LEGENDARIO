@@ -754,8 +754,9 @@
         if (t.status !== "pronto" && t.status !== "erro") return acompanharEquipe(id, inicio, 0, pil);
         if (pil) { pilotoAtivo = false; if (t.status === "erro") { t.status = "pronto"; t.resposta = t.fala = t.erro; } } // no computador, o erro também é falado
         var ok = t.status === "pronto";
-        adicionarMensagem("ia", ok ? t.resposta : "A equipe não conseguiu: " + t.erro, { link: "agentes.html" });
+        adicionarMensagem("ia", ok ? t.fala : "A equipe não conseguiu: " + t.erro, { link: "agentes.html" });
         if (ok && t.imagens && t.imagens.length) mostrarImagens(t.imagens);
+        if (ok) (t.links || []).forEach(function (x) { adicionarMensagem("ia", "Página pronta: " + x.nome, { link: x.url }); });
         if (ok) { historico.push({ papel: "model", texto: t.fala }); if (emConversa) { falasPendentes.push(t.fala); if (estado === "ouvindo" && OUV && OUV.ativo()) conversar(); } }
         // só fala se não for atropelar a conversa
         if (ok && (estado === "parado" || estado === "vigia")) { var antes = estado; pararVigiaDeVoz(); mudarEstado("falando"); falar(t.fala).then(function () { if (antes === "parado") mudarEstado("parado"); else voltarAVigia(); }); }

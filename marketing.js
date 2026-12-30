@@ -322,9 +322,9 @@ module.exports = function criarMarketing({ chamarCerebro: cerebroGratis, enviarJ
       generationConfig: { responseMimeType: "application/json", temperature: temperatura },
     });
     if (!r.ok) throw new Error("A IA não respondeu agora (" + (r.erro || "sem detalhe") + ").");
-    const bruto = String(r.texto || "").replace(/^```(?:json)?/i, "").replace(/```$/, "").trim();
-    const a = bruto.indexOf("{"), b = bruto.lastIndexOf("}");
-    try { return JSON.parse(bruto.slice(a, b + 1)); } catch { throw new Error("A IA respondeu num formato inesperado. Tente de novo."); }
+    const j = require("./json-ia").lerJson(r.texto);
+    if (!j) throw new Error("A IA respondeu num formato inesperado. Tente de novo.");
+    return j;
   }
 
   const ESTILO =

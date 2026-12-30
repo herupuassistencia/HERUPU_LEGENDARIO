@@ -43,6 +43,8 @@
         el("strong", { texto: t.pedido }), el("div", { classe: "nota", texto: data(t.em) + " · " + NOMES[t.status] }),
         el("ul", { classe: "passos" }, t.passos.map(function (p) { return el("li", { "data-s": p.status, texto: (p.status === "pronto" ? "✓ " : p.status === "erro" ? "✕ " : "○ ") + p.nome + ": " + NOMES[p.status] }); })),
         t.resposta || t.erro ? el("p", { texto: t.resposta || t.erro }) : null,
+        t.status === "erro" ? el("button", { classe: "botao", type: "button", texto: "TENTAR DE NOVO", onclick: function () { this.disabled = true; api("agentes/pedir", { pedido: t.pedido, pilotar: !!t.direto }).then(atualizar).catch(function (e) { aviso(e.message); }); } }) : null,
+          t.links && t.links.length ? el("div", {}, t.links.map(function (x) { return el("a", { classe: "botao", href: x.url, target: "_blank", rel: "noopener", texto: "ABRIR: " + x.nome }); })) : null,
           t.imagens && t.imagens.length ? el("div", { classe: "galeria" }, t.imagens.map(function (x) { return el("a", { href: x.url, target: "_blank", rel: "noopener" }, [el("img", { src: x.url, alt: x.nome, loading: "lazy" }), el("span", { texto: x.nome })]); })) : null, det]);
     }), "Nenhum pedido ainda.");
     lista("agentes", dados.agentes.map(function (a) { return el("div", { classe: "item" }, [el("strong", { texto: a.nome }), el("div", { classe: "nota", texto: a.funcao })]); }), "");

@@ -94,7 +94,8 @@ module.exports = function criarCerebros({ DIR_DADOS, reserva, chaveGemini }) {
       try {
         const j = await (await chamar(q, pedido, false, AbortSignal.timeout(90000))).json();
         const t = q === "nvidia" ? j.choices?.[0]?.message?.content || "" : (j.candidates?.[0]?.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || "").join("");
-        if (t.trim()) return { ok: true, texto: t, cerebro: q, aviso: erro };
+        const cortou = q === "nvidia" ? j.choices?.[0]?.finish_reason === "length" : j.candidates?.[0]?.finishReason === "MAX_TOKENS";
+        if (t.trim()) return { ok: true, texto: t, cerebro: q, aviso: erro, cortou };
         erro = q + " devolveu vazio";
       } catch (e) { erro = e.message; console.log("[HERUPU] cérebro:", erro); }
     }
